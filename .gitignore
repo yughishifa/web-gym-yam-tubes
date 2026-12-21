@@ -1,0 +1,20 @@
+# Java
+backend-java/bin/
+backend-java/target/
+backend-java/out/
+*.class
+*.log
+
+# React / Node
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+
+# Environment / Secret
+.env
+*.env
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/

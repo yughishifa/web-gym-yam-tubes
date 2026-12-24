@@ -243,6 +243,68 @@ public class GymHttpServer {
             }
         });
 
+        server.createContext("/api/bmi", exchange -> {
+            addCorsHeaders(exchange);
+            String method = exchange.getRequestMethod();
+            if ("OPTIONS".equalsIgnoreCase(method)) {
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+                return;
+            }
+            if (!"POST".equalsIgnoreCase(method)) {
+                writeJson(exchange, ApiResponse.fail(405, "Method not allowed"));
+                return;
+            }
+            try {
+                String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                Integer memberId = extractJsonInt(body, "memberId");
+                if (memberId == null) memberId = extractJsonInt(body, "idMember");
+
+                Double beratKg = extractJsonDouble(body, "beratKg");
+                if (beratKg == null) beratKg = extractJsonDouble(body, "berat_kg");
+
+                Double tinggiCm = extractJsonDouble(body, "tinggiCm");
+                if (tinggiCm == null) tinggiCm = extractJsonDouble(body, "tinggi_cm");
+
+                if (memberId == null || beratKg == null || tinggiCm == null) {
+                    writeJson(exchange, ApiResponse.fail(400, "memberId, beratKg, dan tinggiCm wajib diisi."));
+                    return;
+                }
+
+                var record = bmiService.hitungDanSimpan(memberId, beratKg, tinggiCm);
+                writeJson(exchange, ApiResponse.ok("Catatan BMI berhasil disimpan", record));
+            } catch (Exception ex) {
+                writeJson(exchange, ErrorMapper.fromException(ex));
+            }
+        });
+
+        server.createContext("/api/bmi/history", exchange -> {
+            addCorsHeaders(exchange);
+            String method = exchange.getRequestMethod();
+            if ("OPTIONS".equalsIgnoreCase(method)) {
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+                return;
+            }
+            if (!"GET".equalsIgnoreCase(method)) {
+                writeJson(exchange, ApiResponse.fail(405, "Method not allowed"));
+                return;
+            }
+            try {
+                Integer memberId = parseQueryInt(exchange.getRequestURI().getRawQuery(), "memberId");
+                if (memberId == null) memberId = parseQueryInt(exchange.getRequestURI().getRawQuery(), "idMember");
+                if (memberId == null) {
+                    writeJson(exchange, ApiResponse.fail(400, "Query param memberId wajib diisi."));
+                    return;
+                }
+
+                var history = bmiService.getRiwayat(memberId);
+                writeJson(exchange, ApiResponse.ok("Riwayat BMI berhasil diambil", history));
+            } catch (Exception ex) {
+                writeJson(exchange, ErrorMapper.fromException(ex));
+            }
+        });
+
         server.createContext("/api/coaches", exchange -> {
             addCorsHeaders(exchange);
             if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {

@@ -1,5 +1,5 @@
 CREATE TABLE pengguna (
-    id_pengguna INT PRIMARY KEY AUTO_INCREMENT,
+    idPengguna INT PRIMARY KEY AUTO_INCREMENT,
     nama VARCHAR(100) NOT NULL,
     email VARCHAR(120) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
@@ -9,81 +9,75 @@ CREATE TABLE pengguna (
 );
 
 CREATE TABLE member (
-    id_member INT PRIMARY KEY AUTO_INCREMENT,
-    id_pengguna INT NOT NULL UNIQUE,
-    jenis_kelamin VARCHAR(15),
-    id_coach_terpilih INT NULL,
-    FOREIGN KEY (id_pengguna) REFERENCES pengguna(id_pengguna)
+    idMember INT PRIMARY KEY AUTO_INCREMENT,
+    idPengguna INT NOT NULL UNIQUE,
+    beratKg DECIMAL(5,2) NULL,
+    tinggiCm DECIMAL(5,2) NULL,
+    jenisKelamin VARCHAR(15),
+    FOREIGN KEY (idPengguna) REFERENCES pengguna(idPengguna)
 );
 
 CREATE TABLE personal_coach (
-    id_coach INT PRIMARY KEY AUTO_INCREMENT,
-    id_pengguna INT NOT NULL UNIQUE,
+    idCoach INT PRIMARY KEY AUTO_INCREMENT,
+    idPengguna INT NOT NULL UNIQUE,
     spesialisasi VARCHAR(100) NOT NULL,
     bio TEXT,
-    info_ketersediaan VARCHAR(150),
-    tersedia BOOLEAN DEFAULT TRUE,
-    FOREIGN KEY (id_pengguna) REFERENCES pengguna(id_pengguna)
+    ketersediaan BOOLEAN NOT NULL DEFAULT TRUE,
+    FOREIGN KEY (idPengguna) REFERENCES pengguna(idPengguna)
 );
 
-ALTER TABLE member
-    ADD CONSTRAINT fk_member_coach FOREIGN KEY (id_coach_terpilih) REFERENCES personal_coach(id_coach);
-
 CREATE TABLE admin (
-    id_admin INT PRIMARY KEY AUTO_INCREMENT,
-    id_pengguna INT NOT NULL UNIQUE,
-    FOREIGN KEY (id_pengguna) REFERENCES pengguna(id_pengguna)
+    idAdmin INT PRIMARY KEY AUTO_INCREMENT,
+    idPengguna INT NOT NULL UNIQUE,
+    FOREIGN KEY (idPengguna) REFERENCES pengguna(idPengguna)
 );
 
 CREATE TABLE bmi_record (
-    id_bmi INT PRIMARY KEY AUTO_INCREMENT,
-    id_member INT NOT NULL,
-    berat_kg DECIMAL(5,2) NOT NULL,
-    tinggi_cm DECIMAL(5,2) NOT NULL,
-    nilai_bmi DECIMAL(4,2) NOT NULL,
+    idBmi INT PRIMARY KEY AUTO_INCREMENT,
+    idMember INT NOT NULL,
+    beratKg DECIMAL(5,2) NOT NULL,
+    tinggiCm DECIMAL(5,2) NOT NULL,
+    nilaiBmi DECIMAL(4,2) NOT NULL,
     kategori VARCHAR(30) NOT NULL,
-    tanggal_hitung TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (id_member) REFERENCES member(id_member)
+    tanggalHitung TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (idMember) REFERENCES member(idMember)
 );
 
 CREATE TABLE paket_membership (
-    id_paket INT PRIMARY KEY AUTO_INCREMENT,
-    nama_paket VARCHAR(50) NOT NULL,
+    idPaket INT PRIMARY KEY AUTO_INCREMENT,
+    namaPaket VARCHAR(50) NOT NULL,
     harga DECIMAL(12,2) NOT NULL,
-    durasi_hari INT NOT NULL,
-    aktif BOOLEAN DEFAULT TRUE
+    durasiHari INT NOT NULL
 );
 
 CREATE TABLE langganan (
-    id_langganan INT PRIMARY KEY AUTO_INCREMENT,
-    id_member INT NOT NULL,
-    id_paket INT NOT NULL,
-    tanggal_mulai DATE NULL,
-    tanggal_selesai DATE NULL,
-    status_langganan ENUM('PENDING', 'ACTIVE', 'EXPIRED') DEFAULT 'PENDING',
-    FOREIGN KEY (id_member) REFERENCES member(id_member),
-    FOREIGN KEY (id_paket) REFERENCES paket_membership(id_paket)
+    idLangganan INT PRIMARY KEY AUTO_INCREMENT,
+    idMember INT NOT NULL,
+    idPaket INT NOT NULL,
+    tanggalMulai DATE NULL,
+    tanggalSelesai DATE NULL,
+    statusLangganan ENUM('PENDING', 'ACTIVE', 'EXPIRED') NOT NULL DEFAULT 'PENDING',
+    FOREIGN KEY (idMember) REFERENCES member(idMember),
+    FOREIGN KEY (idPaket) REFERENCES paket_membership(idPaket)
 );
 
 CREATE TABLE pembayaran (
-    id_pembayaran INT PRIMARY KEY AUTO_INCREMENT,
-    id_langganan INT NOT NULL,
-    id_admin_verifikator INT NULL,
-    jumlah_bayar DECIMAL(12,2) NOT NULL,
-    metode_pembayaran VARCHAR(40) NOT NULL,
-    tanggal_bayar TIMESTAMP NULL,
-    status_bayar ENUM('UNPAID', 'WAITING_VERIFICATION', 'VERIFIED', 'REJECTED') DEFAULT 'UNPAID',
-    FOREIGN KEY (id_langganan) REFERENCES langganan(id_langganan),
-    FOREIGN KEY (id_admin_verifikator) REFERENCES admin(id_admin)
+    idPembayaran INT PRIMARY KEY AUTO_INCREMENT,
+    idMember INT NOT NULL,
+    idAdmin INT NULL,
+    jumlahBayar DECIMAL(12,2) NOT NULL,
+    tanggalBayar TIMESTAMP NULL,
+    statusBayar ENUM('UNPAID', 'WAITING_VERIFICATION', 'VERIFIED', 'REJECTED') NOT NULL DEFAULT 'UNPAID',
+    FOREIGN KEY (idMember) REFERENCES member(idMember),
+    FOREIGN KEY (idAdmin) REFERENCES admin(idAdmin)
 );
 
 CREATE TABLE sesi_bimbingan (
-    id_sesi INT PRIMARY KEY AUTO_INCREMENT,
-    id_member INT NOT NULL,
-    id_coach INT NOT NULL,
-    tanggal_sesi DATETIME NOT NULL,
-    catatan_bimbingan TEXT,
-    status ENUM('SCHEDULED', 'COMPLETED', 'CANCELLED') DEFAULT 'SCHEDULED',
-    FOREIGN KEY (id_member) REFERENCES member(id_member),
-    FOREIGN KEY (id_coach) REFERENCES personal_coach(id_coach)
+    idSesi INT PRIMARY KEY AUTO_INCREMENT,
+    idMember INT NOT NULL,
+    idCoach INT NOT NULL,
+    tanggalSesi DATETIME NOT NULL,
+    catatanBimbingan TEXT,
+    FOREIGN KEY (idMember) REFERENCES member(idMember),
+    FOREIGN KEY (idCoach) REFERENCES personal_coach(idCoach)
 );

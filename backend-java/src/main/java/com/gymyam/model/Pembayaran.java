@@ -1,4 +1,3 @@
-// src/main/java/com/gymyam/model/Pembayaran.java
 package com.gymyam.model;
 
 import com.gymyam.enums.StatusPembayaran;
@@ -9,15 +8,13 @@ public class Pembayaran {
     private Langganan langganan;
     private Admin diverifikasiOleh;
     private double jumlahBayar;
-    private String metodePembayaran;
     private LocalDateTime tanggalBayar;
     private StatusPembayaran statusBayar;
 
-    public Pembayaran(int idPembayaran, Langganan langganan, String metodePembayaran) {
+    public Pembayaran(int idPembayaran, Langganan langganan) {
         this.idPembayaran = idPembayaran;
         this.langganan = langganan;
         this.jumlahBayar = langganan.getPaket().hitungBiaya();
-        this.metodePembayaran = metodePembayaran;
         this.statusBayar = StatusPembayaran.UNPAID;
     }
 
@@ -40,7 +37,6 @@ public class Pembayaran {
     public Langganan getLangganan() { return langganan; }
     public Admin getDiverifikasiOleh() { return diverifikasiOleh; }
     public double getJumlahBayar() { return jumlahBayar; }
-    public String getMetodePembayaran() { return metodePembayaran; }
     public LocalDateTime getTanggalBayar() { return tanggalBayar; }
     public StatusPembayaran getStatusBayar() { return statusBayar; }
 }

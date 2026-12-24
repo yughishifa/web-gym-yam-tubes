@@ -8,14 +8,12 @@ public class PaketMembership implements LayananBerbayar {
     private String namaPaket; // Bronze, Silver, Gold
     private double harga;
     private int durasiHari;
-    private boolean aktif;
 
-    public PaketMembership(int idPaket, String namaPaket, double harga, int durasiHari, boolean aktif) {
+    public PaketMembership(int idPaket, String namaPaket, double harga, int durasiHari) {
         this.idPaket = idPaket;
         this.namaPaket = namaPaket;
         this.harga = harga;
         this.durasiHari = durasiHari;
-        this.aktif = aktif;
     }
 
     @Override
@@ -32,5 +30,4 @@ public class PaketMembership implements LayananBerbayar {
     public String getNamaPaket() { return namaPaket; }
     public double getHarga() { return harga; }
     public int getDurasiHari() { return durasiHari; }
-    public boolean isAktif() { return aktif; }
 }

@@ -1,4 +1,3 @@
-// src/main/java/com/gymyam/model/Member.java
 package com.gymyam.model;
 
 import com.gymyam.enums.Role;
@@ -31,10 +30,15 @@ public class Member extends Pengguna {
         return langganan;
     }
 
-    public Pembayaran buatPembayaran(int idPembayaran, Langganan langganan, String metode) {
-        Pembayaran pembayaran = new Pembayaran(idPembayaran, langganan, metode);
+    public Pembayaran buatPembayaran(int idPembayaran, Langganan langganan) {
+        Pembayaran pembayaran = new Pembayaran(idPembayaran, langganan);
         pembayaran.ajukanPembayaran();
         return pembayaran;
+    }
+
+    @Deprecated
+    public Pembayaran buatPembayaran(int idPembayaran, Langganan langganan, String metode) {
+        return buatPembayaran(idPembayaran, langganan);
     }
 
     public void pilihCoach(PersonalCoach coach) {

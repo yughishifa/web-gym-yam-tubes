@@ -1,0 +1,243 @@
+package com.gymyam.service;
+
+import com.gymyam.config.DatabaseConfig;
+import com.gymyam.dao.AdminDao;
+import com.gymyam.dao.MemberDao;
+import com.gymyam.dao.PenggunaDao;
+import com.gymyam.dao.PersonalCoachDao;
+import com.gymyam.enums.Role;
+import com.gymyam.security.PasswordHasher;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Types;
+import java.util.Optional;
+
+public class AuthService {
+
+    public record AuthResult(
+        int idPengguna,
+        Integer idProfil,
+        String nama,
+        String email,
+        Role role,
+        String noHp
+    ) {}
+
+    private final PenggunaDao penggunaDao;
+    private final MemberDao memberDao;
+    private final PersonalCoachDao coachDao;
+    private final AdminDao adminDao;
+
+    public AuthService() {
+        this(new PenggunaDao(), new MemberDao(), new PersonalCoachDao(), new AdminDao());
+    }
+
+    public AuthService(
+        PenggunaDao penggunaDao,
+        MemberDao memberDao,
+        PersonalCoachDao coachDao,
+        AdminDao adminDao
+    ) {
+        this.penggunaDao = penggunaDao;
+        this.memberDao = memberDao;
+        this.coachDao = coachDao;
+        this.adminDao = adminDao;
+    }
+
+    public AuthResult registerMember(
+        String nama,
+        String email,
+        String plainPassword,
+        String noHp,
+        String jenisKelamin,
+        Double beratKg,
+        Double tinggiCm
+    ) throws SQLException {
+        String normalizedEmail = normalizeEmail(email);
+        if (penggunaDao.emailExists(normalizedEmail)) {
+            throw new IllegalArgumentException("Email sudah terdaftar.");
+        }
+
+        String passwordHash = PasswordHasher.hash(plainPassword);
+
+        try (Connection conn = DatabaseConfig.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                int idPengguna = insertPenggunaTx(conn, nama, normalizedEmail, passwordHash, Role.MEMBER, noHp);
+                int idMember = insertMemberTx(conn, idPengguna, beratKg, tinggiCm, jenisKelamin);
+                conn.commit();
+
+                return new AuthResult(idPengguna, idMember, nama, normalizedEmail, Role.MEMBER, noHp);
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+        }
+    }
+
+    public AuthResult registerCoach(
+        String nama,
+        String email,
+        String plainPassword,
+        String noHp,
+        String spesialisasi,
+        String bio,
+        boolean ketersediaan
+    ) throws SQLException {
+        String normalizedEmail = normalizeEmail(email);
+        if (penggunaDao.emailExists(normalizedEmail)) {
+            throw new IllegalArgumentException("Email sudah terdaftar.");
+        }
+
+        String passwordHash = PasswordHasher.hash(plainPassword);
+
+        try (Connection conn = DatabaseConfig.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                int idPengguna = insertPenggunaTx(conn, nama, normalizedEmail, passwordHash, Role.COACH, noHp);
+                int idCoach = insertCoachTx(conn, idPengguna, spesialisasi, bio, ketersediaan);
+                conn.commit();
+
+                return new AuthResult(idPengguna, idCoach, nama, normalizedEmail, Role.COACH, noHp);
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+        }
+    }
+
+    public AuthResult login(String email, String plainPassword) throws SQLException {
+        String normalizedEmail = normalizeEmail(email);
+        Optional<PenggunaDao.AuthUser> userOpt = penggunaDao.findByEmail(normalizedEmail);
+        if (userOpt.isEmpty()) {
+            throw new IllegalArgumentException("Email atau password salah.");
+        }
+
+        PenggunaDao.AuthUser user = userOpt.get();
+        if (!PasswordHasher.verify(plainPassword, user.passwordHash())) {
+            throw new IllegalArgumentException("Email atau password salah.");
+        }
+
+        Integer idProfil = resolveProfileId(user.idPengguna(), user.role());
+        return new AuthResult(
+            user.idPengguna(),
+            idProfil,
+            user.nama(),
+            user.email(),
+            user.role(),
+            user.noHp()
+        );
+    }
+
+    private Integer resolveProfileId(int idPengguna, Role role) throws SQLException {
+        return switch (role) {
+            case MEMBER -> memberDao.findByIdPengguna(idPengguna).map(MemberDao.MemberRow::idMember).orElse(null);
+            case COACH -> coachDao.findAll().stream()
+                .filter(c -> c.idPengguna() == idPengguna)
+                .map(PersonalCoachDao.CoachRow::idCoach)
+                .findFirst()
+                .orElse(null);
+            case ADMIN -> adminDao.findByIdPengguna(idPengguna).map(AdminDao.AdminRow::idAdmin).orElse(null);
+        };
+    }
+
+    private int insertPenggunaTx(
+        Connection conn,
+        String nama,
+        String email,
+        String passwordHash,
+        Role role,
+        String noHp
+    ) throws SQLException {
+        String sql = """
+            INSERT INTO pengguna (nama, email, password_hash, role, no_hp)
+            VALUES (?, ?, ?, ?, ?)
+            """;
+
+        try (PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            stmt.setString(1, nama);
+            stmt.setString(2, email);
+            stmt.setString(3, passwordHash);
+            stmt.setString(4, role.name());
+            stmt.setString(5, noHp);
+            stmt.executeUpdate();
+
+            try (ResultSet keys = stmt.getGeneratedKeys()) {
+                if (keys.next()) {
+                    return keys.getInt(1);
+                }
+            }
+        }
+        throw new SQLException("Gagal mengambil idPengguna baru.");
+    }
+
+    private int insertMemberTx(
+        Connection conn,
+        int idPengguna,
+        Double beratKg,
+        Double tinggiCm,
+        String jenisKelamin
+    ) throws SQLException {
+        String sql = """
+            INSERT INTO member (idPengguna, beratKg, tinggiCm, jenisKelamin)
+            VALUES (?, ?, ?, ?)
+            """;
+
+        try (PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            stmt.setInt(1, idPengguna);
+            if (beratKg != null) stmt.setDouble(2, beratKg); else stmt.setNull(2, Types.DECIMAL);
+            if (tinggiCm != null) stmt.setDouble(3, tinggiCm); else stmt.setNull(3, Types.DECIMAL);
+            stmt.setString(4, jenisKelamin);
+            stmt.executeUpdate();
+
+            try (ResultSet keys = stmt.getGeneratedKeys()) {
+                if (keys.next()) {
+                    return keys.getInt(1);
+                }
+            }
+        }
+        throw new SQLException("Gagal mengambil idMember baru.");
+    }
+
+    private int insertCoachTx(
+        Connection conn,
+        int idPengguna,
+        String spesialisasi,
+        String bio,
+        boolean ketersediaan
+    ) throws SQLException {
+        String sql = """
+            INSERT INTO personal_coach (idPengguna, spesialisasi, bio, ketersediaan)
+            VALUES (?, ?, ?, ?)
+            """;
+
+        try (PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            stmt.setInt(1, idPengguna);
+            stmt.setString(2, spesialisasi);
+            stmt.setString(3, bio);
+            stmt.setBoolean(4, ketersediaan);
+            stmt.executeUpdate();
+
+            try (ResultSet keys = stmt.getGeneratedKeys()) {
+                if (keys.next()) {
+                    return keys.getInt(1);
+                }
+            }
+        }
+        throw new SQLException("Gagal mengambil idCoach baru.");
+    }
+
+    private String normalizeEmail(String email) {
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("Email tidak boleh kosong.");
+        }
+        return email.trim().toLowerCase();
+    }
+}

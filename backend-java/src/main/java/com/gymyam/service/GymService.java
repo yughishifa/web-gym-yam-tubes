@@ -45,7 +45,7 @@ public class GymService {
     // Alur berurutan: Pilih paket -> Langganan PENDING
     public Langganan pilihPaketMembership(Member member, int idLangganan, int idPaket) {
         PaketMembership paket = paketCatalog.get(idPaket);
-        if (paket == null || !paket.isAktif()) {
+        if (paket == null) {
             throw new IllegalArgumentException("Paket membership tidak tersedia.");
         }
         Langganan langganan = member.pilihPaket(idLangganan, paket);
@@ -53,17 +53,16 @@ public class GymService {
         return langganan;
     }
 
-    // Ajukan pembayaran -> WAITING_VERIFICATION
-    public Pembayaran ajukanPembayaran(Member member, int idPembayaran, Langganan langganan, String metode) {
-        Pembayaran pembayaran = member.buatPembayaran(idPembayaran, langganan, metode);
+    // Ajukan pembayaran -> WAITING_VERIFICATION (tanpa metode pembayaran)
+    public Pembayaran ajukanPembayaran(Member member, int idPembayaran, Langganan langganan) {
+        Pembayaran pembayaran = member.buatPembayaran(idPembayaran, langganan);
         pembayaranList.add(pembayaran);
         return pembayaran;
     }
 
     // Verifikasi Admin -> aktifkan langganan jika disetujui
     public boolean verifikasiPembayaran(Admin admin, Pembayaran pembayaran, boolean disetujui) {
-        boolean hasil = admin.verifikasiPembayaran(pembayaran, disetujui);
-        return hasil;
+        return admin.verifikasiPembayaran(pembayaran, disetujui);
     }
 
     public SesiBimbingan buatSesiBimbingan(int idSesi, Member member, PersonalCoach coach, LocalDateTime tanggalSesi) {

@@ -15,10 +15,10 @@ public class MainDemo {
     public static void main(String[] args) {
         GymService service = new GymService();
 
-        // Master paket membership
-        service.tambahPaket(new PaketMembership(1, "Bronze", 150000, 30, true));
-        service.tambahPaket(new PaketMembership(2, "Silver", 275000, 60, true));
-        service.tambahPaket(new PaketMembership(3, "Gold", 400000, 90, true));
+        // Master paket membership (tanpa flag aktif)
+        service.tambahPaket(new PaketMembership(1, "Bronze", 150000, 30));
+        service.tambahPaket(new PaketMembership(2, "Silver", 275000, 60));
+        service.tambahPaket(new PaketMembership(3, "Gold", 400000, 90));
 
         // 1. Guest hitung BMI (tanpa riwayat)
         System.out.println(service.hitungBmiGuest(68.0, 170.0));
@@ -37,16 +37,16 @@ public class MainDemo {
 
         // 4. Pilih paket -> Bayar -> Verifikasi Admin
         Langganan langganan = service.pilihPaketMembership(member, 1, 1);
-        Pembayaran bayar = service.ajukanPembayaran(member, 1, langganan, "QRIS");
+        Pembayaran bayar = service.ajukanPembayaran(member, 1, langganan);
         System.out.println("Status bayar sebelum verifikasi: " + bayar.getStatusBayar());
 
         service.verifikasiPembayaran(admin, bayar, true);
         System.out.println("Status bayar sesudah verifikasi: " + bayar.getStatusBayar());
         System.out.println("Status langganan: " + langganan.getStatusLangganan() + " s/d " + langganan.getTanggalSelesai());
 
-        // 5. Pilih coach & sesi bimbingan
+        // 5. Pilih coach & sesi bimbingan (tanpa status sesi)
         SesiBimbingan sesi = service.buatSesiBimbingan(1, member, coach, LocalDateTime.now().plusDays(1));
         service.catatProgressSesi(coach, member, sesi, "Fokus teknik squat & mobilitas pinggul.");
-        System.out.println("Status sesi: " + sesi.getStatus() + " | Catatan: " + sesi.getCatatanBimbingan());
+        System.out.println("Jadwal sesi: " + sesi.getTanggalSesi() + " | Catatan: " + sesi.getCatatanBimbingan());
     }
 }

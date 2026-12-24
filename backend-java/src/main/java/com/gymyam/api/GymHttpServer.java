@@ -13,6 +13,7 @@ import java.io.OutputStream;
 import java.lang.reflect.RecordComponent;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.time.temporal.TemporalAccessor;
 import java.util.Collection;
 import java.util.Map;
@@ -319,6 +320,132 @@ public class GymHttpServer {
             try {
                 var coaches = bimbinganService.getDaftarCoach();
                 writeJson(exchange, ApiResponse.ok("Daftar coach berhasil diambil", coaches));
+            } catch (Exception ex) {
+                writeJson(exchange, ErrorMapper.fromException(ex));
+            }
+        });
+
+        server.createContext("/api/coaches/availability", exchange -> {
+            addCorsHeaders(exchange);
+            String method = exchange.getRequestMethod();
+            if ("OPTIONS".equalsIgnoreCase(method)) {
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+                return;
+            }
+            if (!"PATCH".equalsIgnoreCase(method) && !"POST".equalsIgnoreCase(method)) {
+                writeJson(exchange, ApiResponse.fail(405, "Method not allowed"));
+                return;
+            }
+            try {
+                String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                Integer coachId = extractJsonInt(body, "coachId");
+                if (coachId == null) coachId = extractJsonInt(body, "idCoach");
+                Boolean tersedia = extractJsonBoolean(body, "tersedia");
+
+                if (coachId == null || tersedia == null) {
+                    writeJson(exchange, ApiResponse.fail(400, "coachId dan tersedia wajib diisi."));
+                    return;
+                }
+
+                boolean updated = bimbinganService.updateKetersediaanCoach(coachId, tersedia);
+                writeJson(
+                    exchange,
+                    ApiResponse.ok("Ketersediaan coach diperbarui", Map.of("updated", updated))
+                );
+            } catch (Exception ex) {
+                writeJson(exchange, ErrorMapper.fromException(ex));
+            }
+        });
+
+        server.createContext("/api/bookings", exchange -> {
+            addCorsHeaders(exchange);
+            String method = exchange.getRequestMethod();
+            if ("OPTIONS".equalsIgnoreCase(method)) {
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+                return;
+            }
+
+            if ("GET".equalsIgnoreCase(method)) {
+                try {
+                    Integer memberId = parseQueryInt(exchange.getRequestURI().getRawQuery(), "memberId");
+                    if (memberId == null) memberId = parseQueryInt(exchange.getRequestURI().getRawQuery(), "idMember");
+                    if (memberId == null) {
+                        writeJson(exchange, ApiResponse.fail(400, "Query param memberId wajib diisi."));
+                        return;
+                    }
+                    var sessions = bimbinganService.getRiwayatMember(memberId);
+                    writeJson(exchange, ApiResponse.ok("Riwayat sesi bimbingan berhasil diambil", sessions));
+                } catch (Exception ex) {
+                    writeJson(exchange, ErrorMapper.fromException(ex));
+                }
+                return;
+            }
+
+            if ("POST".equalsIgnoreCase(method)) {
+                try {
+                    String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                    Integer memberId = extractJsonInt(body, "memberId");
+                    if (memberId == null) memberId = extractJsonInt(body, "idMember");
+
+                    Integer coachId = extractJsonInt(body, "coachId");
+                    if (coachId == null) coachId = extractJsonInt(body, "idCoach");
+
+                    String tanggalRaw = extractJsonString(body, "tanggalSesi");
+                    if (tanggalRaw == null) tanggalRaw = extractJsonString(body, "tanggal_sesi");
+
+                    String catatanAwal = extractJsonString(body, "catatanAwal");
+                    if (catatanAwal == null) catatanAwal = extractJsonString(body, "catatan_awal");
+
+                    if (memberId == null || coachId == null || tanggalRaw == null || tanggalRaw.isBlank()) {
+                        writeJson(exchange, ApiResponse.fail(400, "memberId, coachId, dan tanggalSesi wajib diisi."));
+                        return;
+                    }
+
+                    LocalDateTime tanggalSesi = LocalDateTime.parse(tanggalRaw.trim());
+                    var sesi = bimbinganService.buatSesi(memberId, coachId, tanggalSesi, catatanAwal);
+                    writeJson(exchange, ApiResponse.ok("Sesi bimbingan berhasil dibuat", sesi));
+                } catch (Exception ex) {
+                    writeJson(exchange, ErrorMapper.fromException(ex));
+                }
+                return;
+            }
+
+            writeJson(exchange, ApiResponse.fail(405, "Method not allowed"));
+        });
+
+        server.createContext("/api/bookings/progress", exchange -> {
+            addCorsHeaders(exchange);
+            String method = exchange.getRequestMethod();
+            if ("OPTIONS".equalsIgnoreCase(method)) {
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+                return;
+            }
+            if (!"PATCH".equalsIgnoreCase(method) && !"POST".equalsIgnoreCase(method)) {
+                writeJson(exchange, ApiResponse.fail(405, "Method not allowed"));
+                return;
+            }
+            try {
+                String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                Integer sesiId = extractJsonInt(body, "sesiId");
+                if (sesiId == null) sesiId = extractJsonInt(body, "idSesi");
+
+                String catatan = extractJsonString(body, "catatanBimbingan");
+                if (catatan == null) catatan = extractJsonString(body, "catatan_bimbingan");
+                if (catatan == null) catatan = extractJsonString(body, "catatan");
+
+                if (sesiId == null || catatan == null || catatan.isBlank()) {
+                    writeJson(exchange, ApiResponse.fail(400, "sesiId dan catatanBimbingan wajib diisi."));
+                    return;
+                }
+
+                boolean updated = bimbinganService.catatProgress(sesiId, catatan.trim());
+                writeJson(
+                    exchange,
+                    ApiResponse.ok("Catatan progress bimbingan diperbarui", Map.of("updated", updated))
+                );
             } catch (Exception ex) {
                 writeJson(exchange, ErrorMapper.fromException(ex));
             }

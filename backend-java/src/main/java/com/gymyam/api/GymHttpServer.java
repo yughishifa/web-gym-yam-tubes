@@ -1,5 +1,6 @@
 package com.gymyam.api;
 
+import com.gymyam.model.PaketMembership;
 import com.gymyam.service.AuthService;
 import com.gymyam.service.BimbinganService;
 import com.gymyam.service.BmiService;
@@ -9,9 +10,13 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.reflect.RecordComponent;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.temporal.TemporalAccessor;
+import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 
 public class GymHttpServer {
 
@@ -139,6 +144,105 @@ public class GymHttpServer {
             }
         });
 
+        server.createContext("/api/memberships/subscribe", exchange -> {
+            addCorsHeaders(exchange);
+            String method = exchange.getRequestMethod();
+            if ("OPTIONS".equalsIgnoreCase(method)) {
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+                return;
+            }
+            if (!"POST".equalsIgnoreCase(method)) {
+                writeJson(exchange, ApiResponse.fail(405, "Method not allowed"));
+                return;
+            }
+            try {
+                String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                Integer memberId = extractJsonInt(body, "memberId");
+                if (memberId == null) memberId = extractJsonInt(body, "idMember");
+                Integer paketId = extractJsonInt(body, "paketId");
+                if (paketId == null) paketId = extractJsonInt(body, "idPaket");
+
+                if (memberId == null || paketId == null) {
+                    writeJson(exchange, ApiResponse.fail(400, "memberId dan paketId wajib diisi."));
+                    return;
+                }
+
+                var langganan = membershipService.pilihPaket(memberId, paketId);
+                var pembayaran = membershipService.ajukanPembayaran(memberId, langganan.idLangganan());
+                writeJson(
+                    exchange,
+                    ApiResponse.ok(
+                        "Pengajuan membership & pembayaran berhasil",
+                        Map.of("langganan", langganan, "pembayaran", pembayaran)
+                    )
+                );
+            } catch (Exception ex) {
+                writeJson(exchange, ErrorMapper.fromException(ex));
+            }
+        });
+
+        server.createContext("/api/memberships/active", exchange -> {
+            addCorsHeaders(exchange);
+            String method = exchange.getRequestMethod();
+            if ("OPTIONS".equalsIgnoreCase(method)) {
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+                return;
+            }
+            if (!"GET".equalsIgnoreCase(method)) {
+                writeJson(exchange, ApiResponse.fail(405, "Method not allowed"));
+                return;
+            }
+            try {
+                Integer memberId = parseQueryInt(exchange.getRequestURI().getRawQuery(), "memberId");
+                if (memberId == null) memberId = parseQueryInt(exchange.getRequestURI().getRawQuery(), "idMember");
+                if (memberId == null) {
+                    writeJson(exchange, ApiResponse.fail(400, "Query param memberId wajib diisi."));
+                    return;
+                }
+                var active = membershipService.findLanggananAktif(memberId);
+                writeJson(exchange, ApiResponse.ok("Status langganan aktif berhasil diambil", active.orElse(null)));
+            } catch (Exception ex) {
+                writeJson(exchange, ErrorMapper.fromException(ex));
+            }
+        });
+
+        server.createContext("/api/payments/verify", exchange -> {
+            addCorsHeaders(exchange);
+            String method = exchange.getRequestMethod();
+            if ("OPTIONS".equalsIgnoreCase(method)) {
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
+                return;
+            }
+            if (!"PATCH".equalsIgnoreCase(method) && !"POST".equalsIgnoreCase(method)) {
+                writeJson(exchange, ApiResponse.fail(405, "Method not allowed"));
+                return;
+            }
+            try {
+                String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                Integer pembayaranId = extractJsonInt(body, "pembayaranId");
+                if (pembayaranId == null) pembayaranId = extractJsonInt(body, "idPembayaran");
+                Integer adminId = extractJsonInt(body, "adminId");
+                if (adminId == null) adminId = extractJsonInt(body, "idAdmin");
+                Boolean disetujui = extractJsonBoolean(body, "disetujui");
+
+                if (pembayaranId == null || adminId == null || disetujui == null) {
+                    writeJson(exchange, ApiResponse.fail(400, "pembayaranId, adminId, dan disetujui wajib diisi."));
+                    return;
+                }
+
+                boolean verified = membershipService.verifikasiPembayaran(pembayaranId, adminId, disetujui);
+                writeJson(
+                    exchange,
+                    ApiResponse.ok("Status pembayaran diperbarui", Map.of("verified", verified))
+                );
+            } catch (Exception ex) {
+                writeJson(exchange, ErrorMapper.fromException(ex));
+            }
+        });
+
         server.createContext("/api/coaches", exchange -> {
             addCorsHeaders(exchange);
             if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
@@ -191,6 +295,9 @@ public class GymHttpServer {
 
     private String serializeData(Object data) {
         if (data == null) return "null";
+        if (data instanceof Optional<?> opt) {
+            return opt.map(this::serializeData).orElse("null");
+        }
         if (data instanceof AuthService.AuthResult auth) {
             return """
                 {"idPengguna":%d,"idProfil":%s,"nama":%s,"email":%s,"role":%s,"noHp":%s}
@@ -202,6 +309,37 @@ public class GymHttpServer {
                     jsonQuote(auth.role() != null ? auth.role().name() : null),
                     jsonQuote(auth.noHp())
                 ).trim();
+        }
+        if (data instanceof PaketMembership paket) {
+            return """
+                {"idPaket":%d,"namaPaket":%s,"harga":%s,"durasiHari":%d,"deskripsiLayanan":%s}
+                """.formatted(
+                    paket.getIdPaket(),
+                    jsonQuote(paket.getNamaPaket()),
+                    paket.getHarga(),
+                    paket.getDurasiHari(),
+                    jsonQuote(paket.getDeskripsiLayanan())
+                ).trim();
+        }
+        if (data instanceof TemporalAccessor temporal) {
+            return jsonQuote(temporal.toString());
+        }
+        if (data instanceof Number || data instanceof Boolean) {
+            return data.toString();
+        }
+        if (data instanceof Enum<?> e) {
+            return jsonQuote(e.name());
+        }
+        if (data instanceof Collection<?> collection) {
+            StringBuilder sb = new StringBuilder("[");
+            boolean first = true;
+            for (Object item : collection) {
+                if (!first) sb.append(",");
+                first = false;
+                sb.append(serializeData(item));
+            }
+            sb.append("]");
+            return sb.toString();
         }
         if (data instanceof Map<?, ?> map) {
             StringBuilder sb = new StringBuilder("{");
@@ -215,7 +353,69 @@ public class GymHttpServer {
             sb.append("}");
             return sb.toString();
         }
+        if (data.getClass().isRecord()) {
+            return serializeRecord(data);
+        }
         return jsonQuote(data.toString());
+    }
+
+    private String serializeRecord(Object record) {
+        RecordComponent[] components = record.getClass().getRecordComponents();
+        StringBuilder sb = new StringBuilder("{");
+        for (int i = 0; i < components.length; i++) {
+            if (i > 0) sb.append(",");
+            RecordComponent rc = components[i];
+            sb.append(jsonQuote(rc.getName())).append(":");
+            try {
+                Object value = rc.getAccessor().invoke(record);
+                sb.append(serializeData(value));
+            } catch (Exception ex) {
+                sb.append("null");
+            }
+        }
+        sb.append("}");
+        return sb.toString();
+    }
+
+    private static Integer parseQueryInt(String rawQuery, String key) {
+        if (rawQuery == null || rawQuery.isBlank()) return null;
+        for (String pair : rawQuery.split("&")) {
+            String[] kv = pair.split("=", 2);
+            if (kv.length == 2 && kv[0].equals(key)) {
+                try {
+                    return Integer.parseInt(kv[1].trim());
+                } catch (NumberFormatException ignored) {
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Integer extractJsonInt(String json, String key) {
+        Double val = extractJsonDouble(json, key);
+        return val == null ? null : val.intValue();
+    }
+
+    private static Boolean extractJsonBoolean(String json, String key) {
+        String raw = extractJsonString(json, key);
+        if (raw == null) {
+            if (json == null || json.isBlank()) return null;
+            String quotedKey = "\"" + key + "\"";
+            int idx = json.indexOf(quotedKey);
+            if (idx == -1) return null;
+            int colon = json.indexOf(':', idx + quotedKey.length());
+            if (colon == -1) return null;
+            int start = colon + 1;
+            while (start < json.length() && Character.isWhitespace(json.charAt(start))) start++;
+            int end = start;
+            while (end < json.length() && Character.isLetter(json.charAt(end))) end++;
+            if (end <= start) return null;
+            raw = json.substring(start, end).trim();
+        }
+        if ("true".equalsIgnoreCase(raw)) return Boolean.TRUE;
+        if ("false".equalsIgnoreCase(raw)) return Boolean.FALSE;
+        return null;
     }
 
     private static String extractJsonString(String json, String key) {

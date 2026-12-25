@@ -51,3 +51,7 @@ export function writeLocalObject(key, value) {
     // Abaikan jika storage penuh atau diblokir browser
   }
 }
+
+export function getAdminProfileId(user) {
+  return user?.idProfil ?? user?.idAdmin ?? null
+}

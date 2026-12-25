@@ -978,3 +978,252 @@ body {
     align-items: flex-start;
   }
 }
+/* ===== Tahap 3: Panel Admin ===== */
+
+.gy-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 26px;
+}
+
+.gy-stat-card {
+  background-color: #ffffff;
+  border: 1px solid #e4e8ec;
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gy-stat-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #6c707c;
+}
+
+.gy-stat-value {
+  font-size: 28px;
+  font-weight: 800;
+  color: #181c28;
+  line-height: 1.15;
+}
+
+.gy-stat-hint {
+  font-size: 12px;
+  color: #6c707c;
+}
+
+.gy-stat-card--accent {
+  border-color: #c7d9fb;
+  background-color: #f6f9ff;
+}
+
+.gy-stat-card--accent .gy-stat-value {
+  color: #3762e3;
+}
+
+.gy-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.gy-section-header .gy-section-heading {
+  margin: 0;
+}
+
+.gy-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.gy-toolbar .gy-search-wrap {
+  margin-bottom: 0;
+  flex: 1 1 240px;
+  max-width: 340px;
+}
+
+.gy-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gy-select {
+  width: 100%;
+  border: 1px solid #d6dce8;
+  border-radius: 8px;
+  padding: 11px 14px;
+  font-size: 14px;
+  font-family: inherit;
+  color: #181c28;
+  background-color: #ffffff;
+}
+
+.gy-select:focus {
+  outline: 2px solid #c7d9fb;
+  border-color: #3762e3;
+}
+
+.gy-form-card {
+  margin-bottom: 20px;
+  border: 1.5px solid #c7d9fb;
+}
+
+.gy-form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.gy-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.gy-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.gy-action-link--success {
+  color: #237a43;
+}
+
+.gy-action-link--danger {
+  color: #b42318;
+}
+
+.gy-btn--success {
+  background-color: #4ca154;
+  color: #ffffff;
+  border: none;
+}
+
+.gy-btn--success:hover:not(:disabled) {
+  background-color: #3e8a45;
+}
+
+.gy-btn--danger {
+  background-color: #fde8e7;
+  color: #9b261f;
+  border: 1px solid #f7c5c2;
+}
+
+.gy-btn--danger:hover:not(:disabled) {
+  background-color: #fbd5d3;
+}
+
+.gy-confirm-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #4b5563;
+}
+
+.gy-cell-sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: #6c707c;
+  margin-top: 2px;
+}
+
+.gy-admin-pkg-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.gy-admin-pkg-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.gy-admin-pkg-name {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #181c28;
+}
+
+.gy-admin-pkg-price {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 800;
+  color: #3762e3;
+}
+
+.gy-admin-pkg-meta {
+  margin: 0;
+  font-size: 13px;
+  color: #6c707c;
+}
+
+.gy-admin-dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.gy-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gy-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #eef0f4;
+  font-size: 14px;
+}
+
+.gy-summary-row:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+@media (max-width: 1080px) {
+  .gy-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gy-admin-pkg-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gy-admin-dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .gy-stats-grid,
+  .gy-admin-pkg-grid,
+  .gy-form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}

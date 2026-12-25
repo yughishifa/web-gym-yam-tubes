@@ -10,15 +10,23 @@ const STATUS_CONFIG = {
   VERIFIED: { label: 'Terverifikasi', variant: 'active' },
   REJECTED: { label: 'Ditolak', variant: 'rejected' },
   UNPAID: { label: 'Belum Bayar', variant: 'expired' },
+
+  // StatusSesi (Java enum)
+  SCHEDULED: { label: 'Terjadwal', variant: 'scheduled' },
+  COMPLETED: { label: 'Selesai', variant: 'active' },
+
+  // Ketersediaan Coach
+  AVAILABLE: { label: 'Tersedia', variant: 'active' },
+  UNAVAILABLE: { label: 'Tidak Tersedia', variant: 'expired' },
 }
 
-export default function StatusBadge({ status }) {
+export default function StatusBadge({ status, tone = 'solid' }) {
   const key = String(status || '').trim().toUpperCase()
   const config = STATUS_CONFIG[key] || { label: status || '-', variant: 'expired' }
+  const variantClass =
+    tone === 'soft'
+      ? `gy-badge--soft-${config.variant}`
+      : `gy-badge--${config.variant}`
 
-  return (
-    <span className={`gy-badge gy-badge--${config.variant}`}>
-      {config.label}
-    </span>
-  )
+  return <span className={`gy-badge ${variantClass}`}>{config.label}</span>
 }

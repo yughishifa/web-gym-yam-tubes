@@ -30,3 +30,24 @@ export function writeLocalList(key, items) {
     // Abaikan jika storage penuh atau diblokir browser
   }
 }
+
+export function getCoachProfileId(user) {
+  return user?.idProfil ?? user?.idCoach ?? null
+}
+
+export function readLocalObject(key, fallback = null) {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+export function writeLocalObject(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // Abaikan jika storage penuh atau diblokir browser
+  }
+}

@@ -60,3 +60,20 @@ export function hitungProgressLangganan(tanggalMulai, tanggalSelesai, durasiHari
 
   return { totalHari, sisaHari, persentase }
 }
+
+export function formatSessionCode(id) {
+  if (typeof id === 'string' && id.startsWith('#SB-')) return id
+  const num = Number(id)
+  if (Number.isFinite(num)) return `#SB-${String(num).padStart(4, '0')}`
+  return id ? `#SB-${id}` : '-'
+}
+
+export function formatJam(dateValue) {
+  if (!dateValue) return '-'
+  const raw = String(dateValue).trim()
+  const match = raw.match(/T(\d{2}:\d{2})/) || raw.match(/\s(\d{2}:\d{2})/)
+  if (match) return match[1]
+  const parsed = new Date(raw)
+  if (Number.isNaN(parsed.getTime())) return '-'
+  return `${String(parsed.getHours()).padStart(2, '0')}:${String(parsed.getMinutes()).padStart(2, '0')}`
+}

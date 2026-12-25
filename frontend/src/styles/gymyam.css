@@ -600,3 +600,381 @@ body {
     padding-inline: 18px;
   }
 }
+
+/* Tahap 2: Panel Personal Coach */
+
+/* Status Badges tambahan */
+.gy-badge--scheduled {
+  background-color: #3762e3;
+}
+
+.gy-badge--soft-active {
+  background-color: #e2f4e9;
+  color: #237a43;
+}
+
+.gy-badge--soft-scheduled {
+  background-color: #e4ecfc;
+  color: #3762e3;
+}
+
+.gy-badge--soft-waiting {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.gy-badge--soft-rejected {
+  background-color: #fde8e7;
+  color: #9b261f;
+}
+
+.gy-badge--soft-expired {
+  background-color: #eef0f4;
+  color: #4b5563;
+}
+
+/* 10 - Status Ketersediaan Card */
+.gy-availability-card {
+  background-color: #ffffff;
+  border: 2.5px solid #4494f4;
+  border-radius: 12px;
+  padding: 22px 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 26px;
+}
+
+.gy-availability-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #181c28;
+}
+
+.gy-availability-desc {
+  margin: 0;
+  font-size: 13px;
+  color: #6c707c;
+}
+
+.gy-availability-btn {
+  border: none;
+  border-radius: 999px;
+  padding: 8px 22px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.gy-availability-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.gy-availability-btn--on {
+  background-color: #4ca154;
+}
+
+.gy-availability-btn--off {
+  background-color: #6d737f;
+}
+
+.gy-coach-section {
+  margin-bottom: 26px;
+}
+
+.gy-active-members-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
+  font-size: 14px;
+  color: #181c28;
+}
+
+.gy-active-member-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gy-inline-sep {
+  color: #cbd5e1;
+}
+
+.gy-action-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+  cursor: pointer;
+}
+
+.gy-action-link:hover {
+  text-decoration: underline;
+}
+
+.gy-action-link--primary {
+  color: #3762e3;
+}
+
+/* 11 - Detail Sesi Bimbingan */
+.gy-session-switcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.gy-session-switcher-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #6c707c;
+  margin-right: 4px;
+}
+
+.gy-chip-btn {
+  background-color: #ffffff;
+  border: 1px solid #d6dce8;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151;
+  cursor: pointer;
+}
+
+.gy-chip-btn--active {
+  background-color: #ecf2fe;
+  border-color: #3762e3;
+  color: #3762e3;
+}
+
+.gy-session-header-card {
+  margin-bottom: 20px;
+}
+
+.gy-session-title {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #181c28;
+}
+
+.gy-session-meta {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: #6c707c;
+}
+
+.gy-session-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(260px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.gy-textarea,
+.gy-input {
+  width: 100%;
+  border: 1px solid #d6dce8;
+  border-radius: 8px;
+  padding: 11px 14px;
+  font-size: 14px;
+  font-family: inherit;
+  color: #181c28;
+  background-color: #ffffff;
+}
+
+.gy-textarea:focus,
+.gy-input:focus {
+  outline: 2px solid #c7d9fb;
+  border-color: #3762e3;
+}
+
+.gy-textarea--tall {
+  min-height: 220px;
+  resize: vertical;
+  margin-bottom: 18px;
+}
+
+.gy-textarea--bio {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.gy-notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.gy-note-date {
+  font-size: 13px;
+  color: #6c707c;
+  margin-bottom: 4px;
+}
+
+.gy-note-text {
+  margin: 0;
+  font-size: 14px;
+  color: #181c28;
+  line-height: 1.5;
+}
+
+/* 12 - Coach Profil */
+.gy-profile-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 310px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.gy-profile-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 40px 24px;
+}
+
+.gy-avatar-circle {
+  width: 84px;
+  height: 84px;
+  border-radius: 999px;
+  background-color: #e4ecfc;
+  color: #3762e3;
+  font-size: 32px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18px;
+}
+
+.gy-profile-name {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #181c28;
+}
+
+.gy-profile-role {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: #6c707c;
+}
+
+.gy-toggle-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  font-size: 14px;
+  color: #181c28;
+  user-select: none;
+}
+
+.gy-switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  background-color: #cbd5e1;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+  flex-shrink: 0;
+}
+
+.gy-switch--on {
+  background-color: #0e8a50;
+}
+
+.gy-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background-color: #ffffff;
+  transition: transform 0.2s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.gy-switch--on .gy-switch-thumb {
+  transform: translateX(20px);
+}
+
+/* 13 - Daftar Member Bimbingan */
+.gy-search-wrap {
+  margin-bottom: 18px;
+  max-width: 340px;
+}
+
+.gy-cell-strong {
+  font-weight: 700;
+  color: #181c28;
+}
+
+/* Dev switcher bar (mode development saja) */
+.gy-dev-bar {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: #181c28;
+  color: #f3f4f6;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+
+.gy-dev-bar-label {
+  opacity: 0.75;
+  padding-inline: 4px;
+}
+
+.gy-dev-chip {
+  background: transparent;
+  color: #e5e7eb;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gy-dev-chip--active {
+  background-color: #3762e3;
+  border-color: #3762e3;
+  color: #ffffff;
+}
+
+@media (max-width: 980px) {
+  .gy-session-grid,
+  .gy-profile-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .gy-availability-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

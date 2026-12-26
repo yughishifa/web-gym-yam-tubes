@@ -39,14 +39,20 @@ import CoachDashboardPage from './pages/CoachDashboardPage'
 import CoachMembersPage from './pages/CoachMembersPage'
 import CoachProfilePage from './pages/CoachProfilePage'
 import CoachSessionDetailPage from './pages/CoachSessionDetailPage'
+import LandingPage from './pages/LandingPage'
 import PackagesPage from './pages/PackagesPage'
 import PaymentPage from './pages/PaymentPage'
+import RegisterPage from './pages/RegisterPage'
 import SubscriptionPage from './pages/SubscriptionPage'
+import LoginPage from './pages/LoginPage'
+import LogoutPage from './pages/LogoutPage'
 import {
+  clearCurrentUser,
   getAdminProfileId,
   getCoachProfileId,
   getCurrentUser,
   getMemberProfileId,
+  saveCurrentUser,
 } from './utils/session'
 import './styles/gymyam.css'
 
@@ -76,30 +82,6 @@ const ADMIN_TITLES = {
   paket: 'Kelola Paket Membership',
 }
 
-const DEV_MEMBER_USER = {
-  idPengguna: 1,
-  idProfil: 1,
-  nama: 'Member Demo',
-  email: 'member@demo.local',
-  role: 'MEMBER',
-}
-
-const DEV_COACH_USER = {
-  idPengguna: 2,
-  idProfil: 1,
-  nama: 'Rudi Santoso',
-  email: 'rudi@gymyam.local',
-  role: 'COACH',
-}
-
-const DEV_ADMIN_USER = {
-  idPengguna: 3,
-  idProfil: 1,
-  nama: 'Admin Gym YAM',
-  email: 'admin@gymyam.local',
-  role: 'ADMIN',
-}
-
 function nextId(list, key) {
   const max = list.reduce((acc, item) => Math.max(acc, Number(item[key] || 0)), 0)
   return max + 1
@@ -107,6 +89,8 @@ function nextId(list, key) {
 
 export default function App() {
   const [user, setUser] = useState(() => getCurrentUser())
+  const [showLogoutPage, setShowLogoutPage] = useState(false)
+  const [authPage, setAuthPage] = useState('landing')
   const [memberPage, setMemberPage] = useState('paket')
   const [coachPage, setCoachPage] = useState('dashboard')
   const [adminPage, setAdminPage] = useState('dashboard')
@@ -235,28 +219,24 @@ export default function App() {
     setMemberPage('pembayaran')
   }
 
-  function handleUseDevMember() {
-    setUser(DEV_MEMBER_USER)
+  function handleLogin(nextUser) {
+    saveCurrentUser(nextUser)
+    setUser(nextUser)
+    setShowLogoutPage(false)
+    setAuthPage('login')
+    setUseMock(false)
     setMemberPage('paket')
-    setUseMock(true)
-  }
-
-  function handleUseDevCoach() {
-    setUser(DEV_COACH_USER)
     setCoachPage('dashboard')
-    setUseMock(true)
-  }
-
-  function handleUseDevAdmin() {
-    setUser(DEV_ADMIN_USER)
     setAdminPage('dashboard')
-    setUseMock(true)
   }
 
   function handleLogout() {
+    clearCurrentUser()
     setUser(null)
     setUseMock(false)
     setSelectedPackageId(null)
+    setShowLogoutPage(true)
+    setAuthPage('login')
   }
 
   // Handler Coach
@@ -409,33 +389,38 @@ export default function App() {
     })
   }
 
-  function renderDevBar() {
-    if (!import.meta.env.DEV) return null
+  if (!['MEMBER', 'COACH', 'ADMIN'].includes(role)) {
+    if (showLogoutPage) {
+      return (
+        <LogoutPage
+          onReturnHome={() => {
+            setShowLogoutPage(false)
+            setAuthPage('landing')
+          }}
+        />
+      )
+    }
+    if (authPage === 'landing') {
+      return (
+        <LandingPage
+          onShowLogin={() => setAuthPage('login')}
+          onShowRegister={() => setAuthPage('register')}
+        />
+      )
+    }
+    if (authPage === 'register') {
+      return (
+        <RegisterPage
+          onRegister={handleLogin}
+          onShowLogin={() => setAuthPage('login')}
+        />
+      )
+    }
     return (
-      <div className="gy-dev-bar" aria-label="Switcher Pratinjau Dev">
-        <span className="gy-dev-bar-label">Dev:</span>
-        <button
-          type="button"
-          className={`gy-dev-chip ${role === 'MEMBER' ? 'gy-dev-chip--active' : ''}`}
-          onClick={handleUseDevMember}
-        >
-          Member
-        </button>
-        <button
-          type="button"
-          className={`gy-dev-chip ${role === 'COACH' ? 'gy-dev-chip--active' : ''}`}
-          onClick={handleUseDevCoach}
-        >
-          Coach
-        </button>
-        <button
-          type="button"
-          className={`gy-dev-chip ${role === 'ADMIN' ? 'gy-dev-chip--active' : ''}`}
-          onClick={handleUseDevAdmin}
-        >
-          Admin
-        </button>
-      </div>
+      <LoginPage
+        onLogin={handleLogin}
+        onShowRegister={() => setAuthPage('register')}
+      />
     )
   }
 
@@ -513,16 +498,10 @@ export default function App() {
           onNavigate={setAdminPage}
           onLogout={handleLogout}
         >
-          <RoleGuard
-            user={user}
-            allowedRoles={['ADMIN']}
-            onUseDevAccount={handleUseDevAdmin}
-            devActionLabel="Pratinjau sebagai Admin (Mode Dev)"
-          >
+          <RoleGuard user={user} allowedRoles={['ADMIN']}>
             {adminContent}
           </RoleGuard>
         </AdminLayout>
-        {renderDevBar()}
       </>
     )
   }
@@ -589,16 +568,10 @@ export default function App() {
           onNavigate={setCoachPage}
           onLogout={handleLogout}
         >
-          <RoleGuard
-            user={user}
-            allowedRoles={['COACH']}
-            onUseDevAccount={handleUseDevCoach}
-            devActionLabel="Pratinjau sebagai Coach (Mode Dev)"
-          >
+          <RoleGuard user={user} allowedRoles={['COACH']}>
             {coachContent}
           </RoleGuard>
         </CoachLayout>
-        {renderDevBar()}
       </>
     )
   }
@@ -614,7 +587,7 @@ export default function App() {
     )
   } else if (memberPage === 'langganan') {
     memberContent = (
-      <RoleGuard user={user} allowedRoles={['MEMBER']} onUseDevMember={handleUseDevMember}>
+      <RoleGuard user={user} allowedRoles={['MEMBER']}>
         <SubscriptionPage
           memberId={memberId}
           useMock={useMock}
@@ -625,7 +598,7 @@ export default function App() {
     )
   } else if (memberPage === 'pembayaran') {
     memberContent = (
-      <RoleGuard user={user} allowedRoles={['MEMBER']} onUseDevMember={handleUseDevMember}>
+      <RoleGuard user={user} allowedRoles={['MEMBER']}>
         <PaymentPage
           memberId={memberId}
           initialPackageId={selectedPackageId}
@@ -654,7 +627,6 @@ export default function App() {
       >
         {memberContent}
       </MemberLayout>
-      {renderDevBar()}
     </>
   )
 }

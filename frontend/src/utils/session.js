@@ -9,6 +9,14 @@ export function getCurrentUser() {
   }
 }
 
+export function saveCurrentUser(user) {
+  localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(user))
+}
+
+export function clearCurrentUser() {
+  localStorage.removeItem(SESSION_STORAGE_KEY)
+}
+
 export function getMemberProfileId(user) {
   return user?.idProfil ?? user?.idMember ?? null
 }

@@ -35,9 +35,11 @@ import AdminDashboardPage from './pages/AdminDashboardPage'
 import AdminMembersPage from './pages/AdminMembersPage'
 import AdminPackagesPage from './pages/AdminPackagesPage'
 import AdminPaymentsPage from './pages/AdminPaymentsPage'
+import BmiPage from './pages/BmiPage'
 import CoachDashboardPage from './pages/CoachDashboardPage'
 import CoachMembersPage from './pages/CoachMembersPage'
 import CoachProfilePage from './pages/CoachProfilePage'
+import CoachSelectionPage from './pages/CoachSelectionPage'
 import CoachSessionDetailPage from './pages/CoachSessionDetailPage'
 import LandingPage from './pages/LandingPage'
 import PackagesPage from './pages/PackagesPage'
@@ -95,6 +97,7 @@ export default function App() {
   const [coachPage, setCoachPage] = useState('dashboard')
   const [adminPage, setAdminPage] = useState('dashboard')
   const [selectedPackageId, setSelectedPackageId] = useState(null)
+  const [selectedCoachId, setSelectedCoachId] = useState(null)
   const [selectedSessionId, setSelectedSessionId] = useState(42)
   const [useMock, setUseMock] = useState(false)
 
@@ -216,7 +219,6 @@ export default function App() {
 
   function handleSelectPackage(paket) {
     setSelectedPackageId(paket.idPaket)
-    setMemberPage('pembayaran')
   }
 
   function handleLogin(nextUser) {
@@ -577,11 +579,19 @@ export default function App() {
   }
 
   let memberContent = null
-  if (memberPage === 'paket') {
+  if (memberPage === 'bmi') {
+    memberContent = <BmiPage />
+  } else if (memberPage === 'coach') {
+    memberContent = (
+      <CoachSelectionPage
+        coaches={MOCK_ADMIN_COACHES}
+        selectedCoachId={selectedCoachId}
+        onSelectCoach={setSelectedCoachId}
+      />
+    )
+  } else if (memberPage === 'paket') {
     memberContent = (
       <PackagesPage
-        useMock={useMock}
-        onEnableMock={() => setUseMock(true)}
         onSelectPackage={handleSelectPackage}
       />
     )

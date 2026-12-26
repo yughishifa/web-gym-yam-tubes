@@ -1,122 +1,64 @@
-import { useCallback, useEffect, useState } from 'react'
-import { getErrorMessage } from '../services/apiClient'
-import {
-  fetchPackages,
-  getPackageFeatures,
-  MOCK_PACKAGES,
-} from '../services/membershipApi'
+import { useState } from 'react'
+import { getPackageFeatures, MOCK_PACKAGES } from '../services/membershipApi'
 import { formatRupiah } from '../utils/format'
 
-export default function PackagesPage({ useMock, onEnableMock, onSelectPackage }) {
-  const [packages, setPackages] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+export default function PackagesPage({ onSelectPackage }) {
+  const [selectedPackageId, setSelectedPackageId] = useState(null)
+  const selectedPackage = MOCK_PACKAGES.find((item) => item.idPaket === selectedPackageId)
 
-  const loadData = useCallback(async () => {
-    setLoading(true)
-    setError('')
-
-    if (useMock) {
-      setPackages(MOCK_PACKAGES)
-      setLoading(false)
-      return
-    }
-
-    try {
-      const data = await fetchPackages()
-      setPackages(Array.isArray(data) ? data : [])
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setLoading(false)
-    }
-  }, [useMock])
-
-  useEffect(() => {
-    loadData()
-  }, [loadData])
+  function handleSelect(paket) {
+    setSelectedPackageId(paket.idPaket)
+    if (onSelectPackage) onSelectPackage(paket)
+  }
 
   return (
     <section>
-      <p className="gy-subtitle">Pilih paket yang sesuai kebutuhan kamu</p>
+      <p className="gy-subtitle">Pilih paket yang sesuai dengan kebutuhan dan target latihanmu.</p>
+      <div className="gy-banner gy-banner--info">
+        <span>Ini tampilan demo frontend. Pilihan paket belum diproses menjadi langganan.</span>
+      </div>
 
-      {useMock && (
-        <div className="gy-banner gy-banner--info">
-          <span>Menampilkan data mock sementara (backend tidak terhubung).</span>
+      {selectedPackage && (
+        <div className="gy-banner gy-banner--success" role="status">
+          <span>
+            Paket {selectedPackage.namaPaket} dipilih. Langganan dan pembayaran belum dibuat.
+          </span>
         </div>
       )}
 
-      {loading && (
-        <div className="gy-state-box">Memuat daftar paket membership...</div>
-      )}
+      <div className="gy-packages-grid">
+        {MOCK_PACKAGES.map((paket) => {
+          const isGold = String(paket.namaPaket).toLowerCase() === 'gold'
+          const isSelected = paket.idPaket === selectedPackageId
+          const features = getPackageFeatures(paket.namaPaket)
 
-      {!loading && error && (
-        <div className="gy-state-box">
-          <p className="gy-state-title">Gagal Memuat Paket</p>
-          <p>{error}</p>
-          <div className="gy-state-actions">
-            <button
-              type="button"
-              className="gy-btn gy-btn--primary gy-btn--small"
-              onClick={loadData}
+          return (
+            <article
+              key={paket.idPaket}
+              className={`gy-package-card ${isGold ? 'gy-package-card--featured' : ''} ${
+                isSelected ? 'gy-package-card--selected' : ''
+              }`}
             >
-              Coba Lagi
-            </button>
-            {onEnableMock && (
+              {isGold && <span className="gy-package-badge">Pilihan premium</span>}
+              <h2 className="gy-package-name">{paket.namaPaket}</h2>
+              <div className="gy-package-price">{formatRupiah(paket.harga)}</div>
+              <div className="gy-package-duration">Durasi: {paket.durasiHari} hari</div>
+              <hr className="gy-divider" />
+              <ul className="gy-feature-list">
+                {features.map((item) => <li key={item}>{item}</li>)}
+              </ul>
               <button
                 type="button"
-                className="gy-btn gy-btn--secondary gy-btn--small"
-                onClick={onEnableMock}
+                className={`gy-btn ${isSelected ? 'gy-btn--secondary' : 'gy-btn--primary'} gy-btn--full`}
+                onClick={() => handleSelect(paket)}
+                aria-pressed={isSelected}
               >
-                Lihat dengan Data Mock
+                {isSelected ? 'Paket Dipilih' : 'Pilih Paket'}
               </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {!loading && !error && packages.length === 0 && (
-        <div className="gy-state-box">
-          <p className="gy-state-title">Belum Ada Paket Membership</p>
-          <p>Admin belum menambahkan paket Bronze, Silver, atau Gold.</p>
-        </div>
-      )}
-
-      {!loading && !error && packages.length > 0 && (
-        <div className="gy-packages-grid">
-          {packages.map((paket) => {
-            const isGold = String(paket.namaPaket || '').toLowerCase() === 'gold'
-            const features = getPackageFeatures(paket.namaPaket)
-
-            return (
-              <article
-                key={paket.idPaket}
-                className={`gy-package-card ${isGold ? 'gy-package-card--featured' : ''}`}
-              >
-                <h2 className="gy-package-name">{paket.namaPaket}</h2>
-                <div className="gy-package-price">{formatRupiah(paket.harga)}</div>
-                <div className="gy-package-duration">Durasi: {paket.durasiHari} hari</div>
-
-                <hr className="gy-divider" />
-
-                <ul className="gy-feature-list">
-                  {features.map((item) => (
-                    <li key={item}>- {item}</li>
-                  ))}
-                </ul>
-
-                <button
-                  type="button"
-                  className="gy-btn gy-btn--primary gy-btn--full"
-                  onClick={() => onSelectPackage && onSelectPackage(paket)}
-                >
-                  Pilih Paket
-                </button>
-              </article>
-            )
-          })}
-        </div>
-      )}
+            </article>
+          )
+        })}
+      </div>
     </section>
   )
 }

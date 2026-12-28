@@ -36,9 +36,24 @@ Dokumen ini menyamakan nama field, enum, dan alur status antara Java Backend (co
 ### 2. Auth (Login / Register)
 - POST /api/auth/login
   - Request: { "email": "...", "password": "..." }
-  - Response data: { "token": "...", "user": { "idPengguna": 101, "nama": "Rina", "role": "MEMBER" } }
+  - Response data: { "idPengguna": 101, "idProfil": 21, "nama": "Rina", "email": "...", "role": "MEMBER", "noHp": "..." }
 - POST /api/auth/register
   - Request: { "nama": "...", "email": "...", "password": "...", "noHp": "...", "jenisKelamin": "F" }
+- Registrasi publik hanya membuat akun MEMBER; akun COACH dan ADMIN dibuat melalui pengelolaan internal/seeder.
+- Logout saat ini menghapus sesi pengguna pada frontend; backend belum menyediakan endpoint logout atau token.
+
+#### Akun demo lokal
+- Role: ADMIN
+- Email: `admin@gymyam.local`
+- Password: `GymYam123!`
+- Jalankan dari PowerShell di root repository:
+  ```powershell
+  Set-Location backend-java
+  $sources = Get-ChildItem -Recurse src\main\java -Filter *.java | ForEach-Object { $_.FullName }
+  javac -cp "lib\mysql-connector-j-26.10.0.jar" -d dist $sources
+  java -cp "dist;lib\mysql-connector-j-26.10.0.jar" com.gymyam.config.SeedDemoAccount
+  ```
+- Akun ini hanya untuk demo lokal/tugas; jangan gunakan kredensial tersebut pada deployment publik.
 
 ### 3. BMI Member & Riwayat
 - POST /api/member/bmi

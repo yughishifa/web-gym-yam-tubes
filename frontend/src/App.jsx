@@ -1,122 +1,642 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useCallback, useEffect, useState } from 'react'
+import AdminLayout from './components/AdminLayout'
+import CoachLayout from './components/CoachLayout'
+import MemberLayout from './components/MemberLayout'
+import RoleGuard from './components/RoleGuard'
+import {
+  fetchAdminCoaches,
+  fetchAdminPackages,
+  getLocalAdminCoaches,
+  getLocalAdminMembers,
+  getLocalAdminPackages,
+  getLocalAdminPayments,
+  MOCK_ADMIN_COACHES,
+  MOCK_ADMIN_MEMBERS,
+  MOCK_ADMIN_PACKAGES,
+  MOCK_ADMIN_PAYMENTS,
+  saveLocalAdminCoaches,
+  saveLocalAdminMembers,
+  saveLocalAdminPackages,
+  saveLocalAdminPayments,
+} from './services/adminApi'
+import { getErrorMessage } from './services/apiClient'
+import {
+  fetchCoaches,
+  getLocalCoachProfile,
+  getLocalCoachSessions,
+  MOCK_COACH_PROFILE,
+  MOCK_COACH_SESSIONS,
+  MOCK_COACHED_MEMBERS,
+  saveLocalCoachProfile,
+  saveLocalCoachSessions,
+} from './services/coachApi'
+import AdminCoachesPage from './pages/AdminCoachesPage'
+import AdminDashboardPage from './pages/AdminDashboardPage'
+import AdminMembersPage from './pages/AdminMembersPage'
+import AdminPackagesPage from './pages/AdminPackagesPage'
+import AdminPaymentsPage from './pages/AdminPaymentsPage'
+import BmiPage from './pages/BmiPage'
+import CoachDashboardPage from './pages/CoachDashboardPage'
+import CoachMembersPage from './pages/CoachMembersPage'
+import CoachProfilePage from './pages/CoachProfilePage'
+import CoachSelectionPage from './pages/CoachSelectionPage'
+import CoachSessionDetailPage from './pages/CoachSessionDetailPage'
+import LandingPage from './pages/LandingPage'
+import PackagesPage from './pages/PackagesPage'
+import PaymentPage from './pages/PaymentPage'
+import RegisterPage from './pages/RegisterPage'
+import SubscriptionPage from './pages/SubscriptionPage'
+import LoginPage from './pages/LoginPage'
+import LogoutPage from './pages/LogoutPage'
+import {
+  clearCurrentUser,
+  getAdminProfileId,
+  getCoachProfileId,
+  getCurrentUser,
+  getMemberProfileId,
+  saveCurrentUser,
+} from './utils/session'
+import './styles/gymyam.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+const MEMBER_TITLES = {
+  dashboard: 'Dashboard',
+  bmi: 'Hitung BMI',
+  paket: 'Paket Membership',
+  langganan: 'Langganan Saya',
+  pembayaran: 'Pembayaran',
+  coach: 'Pilih Coach',
+  jadwal: 'Jadwal Sesi',
+}
+
+const COACH_TITLES = {
+  dashboard: 'Dashboard Coach',
+  members: 'Member Bimbingan',
+  jadwal: 'Detail Sesi Bimbingan',
+  ketersediaan: 'Ketersediaan',
+  profil: 'Profil Coach',
+}
+
+const ADMIN_TITLES = {
+  dashboard: 'Dashboard Admin',
+  pembayaran: 'Verifikasi Pembayaran',
+  members: 'Kelola Member',
+  coaches: 'Kelola Coach',
+  paket: 'Kelola Paket Membership',
+}
+
+function nextId(list, key) {
+  const max = list.reduce((acc, item) => Math.max(acc, Number(item[key] || 0)), 0)
+  return max + 1
+}
+
+export default function App() {
+  const [user, setUser] = useState(() => getCurrentUser())
+  const [showLogoutPage, setShowLogoutPage] = useState(false)
+  const [authPage, setAuthPage] = useState('landing')
+  const [memberPage, setMemberPage] = useState('paket')
+  const [coachPage, setCoachPage] = useState('dashboard')
+  const [adminPage, setAdminPage] = useState('dashboard')
+  const [selectedPackageId, setSelectedPackageId] = useState(null)
+  const [selectedCoachId, setSelectedCoachId] = useState(null)
+  const [selectedSessionId, setSelectedSessionId] = useState(42)
+  const [useMock, setUseMock] = useState(false)
+
+  // State Coach
+  const [coachProfile, setCoachProfile] = useState(MOCK_COACH_PROFILE)
+  const [coachSessions, setCoachSessions] = useState(MOCK_COACH_SESSIONS)
+  const [coachLoading, setCoachLoading] = useState(false)
+  const [coachError, setCoachError] = useState('')
+
+  // State Admin
+  const [adminMembers, setAdminMembers] = useState(() => getLocalAdminMembers() || MOCK_ADMIN_MEMBERS)
+  const [adminCoaches, setAdminCoaches] = useState(() => getLocalAdminCoaches() || MOCK_ADMIN_COACHES)
+  const [adminPayments, setAdminPayments] = useState(() => getLocalAdminPayments() || MOCK_ADMIN_PAYMENTS)
+  const [adminPackages, setAdminPackages] = useState(() => getLocalAdminPackages() || MOCK_ADMIN_PACKAGES)
+  const [adminLoading, setAdminLoading] = useState(false)
+  const [adminError, setAdminError] = useState('')
+
+  const role = String(user?.role || '').toUpperCase()
+  const memberId = getMemberProfileId(user)
+  const coachId = getCoachProfileId(user)
+  const adminId = getAdminProfileId(user)
+
+  const loadCoachData = useCallback(async () => {
+    if (role !== 'COACH') return
+    setCoachLoading(true)
+    setCoachError('')
+
+    const localProfile = getLocalCoachProfile(coachId)
+    const localSessions = getLocalCoachSessions(coachId)
+    setCoachSessions(Array.isArray(localSessions) ? localSessions : MOCK_COACH_SESSIONS)
+
+    if (useMock) {
+      setCoachProfile({
+        ...MOCK_COACH_PROFILE,
+        nama: user?.nama || MOCK_COACH_PROFILE.nama,
+        ...(localProfile || {}),
+      })
+      setCoachLoading(false)
+      return
+    }
+
+    try {
+      const list = await fetchCoaches()
+      const matched = Array.isArray(list)
+        ? list.find((item) => Number(item.idCoach) === Number(coachId))
+        : null
+
+      setCoachProfile({
+        ...MOCK_COACH_PROFILE,
+        ...(matched || {}),
+        nama: user?.nama || MOCK_COACH_PROFILE.nama,
+        spesialisasi:
+          localProfile?.spesialisasi ?? matched?.spesialisasi ?? MOCK_COACH_PROFILE.spesialisasi,
+        bio: localProfile?.bio ?? matched?.bio ?? '',
+        ketersediaan: matched?.ketersediaan ?? localProfile?.ketersediaan ?? true,
+      })
+    } catch (err) {
+      setCoachError(getErrorMessage(err))
+    } finally {
+      setCoachLoading(false)
+    }
+  }, [coachId, role, useMock, user?.nama])
+
+  const loadAdminData = useCallback(async () => {
+    if (role !== 'ADMIN') return
+    setAdminLoading(true)
+    setAdminError('')
+
+    const localMembers = getLocalAdminMembers()
+    const localCoaches = getLocalAdminCoaches()
+    const localPayments = getLocalAdminPayments()
+    const localPackages = getLocalAdminPackages()
+
+    setAdminMembers(Array.isArray(localMembers) ? localMembers : MOCK_ADMIN_MEMBERS)
+    setAdminPayments(Array.isArray(localPayments) ? localPayments : MOCK_ADMIN_PAYMENTS)
+
+    if (useMock) {
+      setAdminCoaches(Array.isArray(localCoaches) ? localCoaches : MOCK_ADMIN_COACHES)
+      setAdminPackages(Array.isArray(localPackages) ? localPackages : MOCK_ADMIN_PACKAGES)
+      setAdminLoading(false)
+      return
+    }
+
+    try {
+      const [pkgList, coachList] = await Promise.all([
+        fetchAdminPackages(),
+        fetchAdminCoaches(),
+      ])
+
+      const baseCoaches = Array.isArray(localCoaches) ? localCoaches : MOCK_ADMIN_COACHES
+      const mergedCoaches = Array.isArray(coachList)
+        ? coachList.map((row) => {
+          const meta = baseCoaches.find((item) => Number(item.idCoach) === Number(row.idCoach))
+          return {
+            ...row,
+            nama: meta?.nama || `Coach #${row.idCoach}`,
+            email: meta?.email || '',
+            noHp: meta?.noHp || '',
+          }
+        })
+        : baseCoaches
+
+      setAdminPackages(Array.isArray(pkgList) ? pkgList : MOCK_ADMIN_PACKAGES)
+      setAdminCoaches(mergedCoaches)
+    } catch (err) {
+      setAdminError(getErrorMessage(err))
+    } finally {
+      setAdminLoading(false)
+    }
+  }, [role, useMock])
+
+  useEffect(() => {
+    loadCoachData()
+  }, [loadCoachData])
+
+  useEffect(() => {
+    loadAdminData()
+  }, [loadAdminData])
+
+  function handleSelectPackage(paket) {
+    setSelectedPackageId(paket.idPaket)
+  }
+
+  function handleLogin(nextUser) {
+    saveCurrentUser(nextUser)
+    setUser(nextUser)
+    setShowLogoutPage(false)
+    setAuthPage('login')
+    setUseMock(false)
+    setMemberPage('paket')
+    setCoachPage('dashboard')
+    setAdminPage('dashboard')
+  }
+
+  function handleLogout() {
+    clearCurrentUser()
+    setUser(null)
+    setUseMock(false)
+    setSelectedPackageId(null)
+    setShowLogoutPage(true)
+    setAuthPage('login')
+  }
+
+  // Handler Coach
+  function handleCoachAvailabilityChange(nextAvailable) {
+    setCoachProfile((prev) => {
+      const updated = { ...prev, ketersediaan: nextAvailable }
+      saveLocalCoachProfile(coachId, updated)
+      return updated
+    })
+  }
+
+  function handleSaveCoachProfile(updatedProfile) {
+    setCoachProfile(updatedProfile)
+    saveLocalCoachProfile(coachId, updatedProfile)
+  }
+
+  function handleNoteSaved(sesiId, teks) {
+    const today = new Date().toISOString().slice(0, 10)
+    setCoachSessions((prev) => {
+      const updated = prev.map((item) => {
+        if (item.idSesi !== sesiId) return item
+        const newNote = { id: `note-${Date.now()}`, tanggal: today, teks }
+        return {
+          ...item,
+          statusSesi: 'COMPLETED',
+          riwayatCatatan: [newNote, ...(item.riwayatCatatan || [])],
+        }
+      })
+      saveLocalCoachSessions(coachId, updated)
+      return updated
+    })
+  }
+
+  function handleOpenSession(sesiId) {
+    setSelectedSessionId(sesiId)
+    setCoachPage('jadwal')
+  }
+
+  // Handler Admin
+  function handleSaveAdminMember(payload, editingId) {
+    setAdminMembers((prev) => {
+      const updated = editingId
+        ? prev.map((item) => (item.idMember === editingId ? { ...item, ...payload } : item))
+        : [
+          ...prev,
+          {
+            idMember: nextId(prev, 'idMember'),
+            idPengguna: Date.now(),
+            ...payload,
+          },
+        ]
+      saveLocalAdminMembers(updated)
+      return updated
+    })
+  }
+
+  function handleDeleteAdminMember(idMember) {
+    setAdminMembers((prev) => {
+      const updated = prev.filter((item) => item.idMember !== idMember)
+      saveLocalAdminMembers(updated)
+      return updated
+    })
+  }
+
+  function handleToggleAdminCoachAvailability(targetCoachId, nextAvailable) {
+    setAdminCoaches((prev) => {
+      const updated = prev.map((item) =>
+        item.idCoach === targetCoachId ? { ...item, ketersediaan: nextAvailable } : item
+      )
+      saveLocalAdminCoaches(updated)
+      return updated
+    })
+  }
+
+  function handleSaveAdminCoach(payload, editingId) {
+    setAdminCoaches((prev) => {
+      const updated = editingId
+        ? prev.map((item) => (item.idCoach === editingId ? { ...item, ...payload } : item))
+        : [
+          ...prev,
+          {
+            idCoach: nextId(prev, 'idCoach'),
+            idPengguna: Date.now(),
+            ...payload,
+          },
+        ]
+      saveLocalAdminCoaches(updated)
+      return updated
+    })
+  }
+
+  function handleDeleteAdminCoach(targetCoachId) {
+    setAdminCoaches((prev) => {
+      const updated = prev.filter((item) => item.idCoach !== targetCoachId)
+      saveLocalAdminCoaches(updated)
+      return updated
+    })
+  }
+
+  function handlePaymentVerified(pembayaranId, approved, verifierAdminId) {
+    let targetMemberId = null
+    setAdminPayments((prev) => {
+      const updated = prev.map((item) => {
+        if (item.idPembayaran !== pembayaranId) return item
+        targetMemberId = item.idMember
+        return {
+          ...item,
+          idAdmin: verifierAdminId ?? item.idAdmin ?? null,
+          statusBayar: approved ? 'VERIFIED' : 'REJECTED',
+        }
+      })
+      saveLocalAdminPayments(updated)
+      return updated
+    })
+
+    if (approved && targetMemberId != null) {
+      setAdminMembers((prev) => {
+        const updated = prev.map((m) =>
+          Number(m.idMember) === Number(targetMemberId)
+            ? { ...m, statusLangganan: 'ACTIVE' }
+            : m
+        )
+        saveLocalAdminMembers(updated)
+        return updated
+      })
+    }
+  }
+
+  function handleSaveAdminPackage(payload, editingId) {
+    setAdminPackages((prev) => {
+      const updated = editingId
+        ? prev.map((item) => (item.idPaket === editingId ? { ...item, ...payload } : item))
+        : [
+          ...prev,
+          {
+            idPaket: nextId(prev, 'idPaket'),
+            ...payload,
+          },
+        ]
+      saveLocalAdminPackages(updated)
+      return updated
+    })
+  }
+
+  function handleDeleteAdminPackage(idPaket) {
+    setAdminPackages((prev) => {
+      const updated = prev.filter((item) => item.idPaket !== idPaket)
+      saveLocalAdminPackages(updated)
+      return updated
+    })
+  }
+
+  if (!['MEMBER', 'COACH', 'ADMIN'].includes(role)) {
+    if (showLogoutPage) {
+      return (
+        <LogoutPage
+          onReturnHome={() => {
+            setShowLogoutPage(false)
+            setAuthPage('landing')
+          }}
+        />
+      )
+    }
+    if (authPage === 'landing') {
+      return (
+        <LandingPage
+          onShowLogin={() => setAuthPage('login')}
+          onShowRegister={() => setAuthPage('register')}
+        />
+      )
+    }
+    if (authPage === 'register') {
+      return (
+        <RegisterPage
+          onRegister={handleLogin}
+          onShowLogin={() => setAuthPage('login')}
+        />
+      )
+    }
+    return (
+      <LoginPage
+        onLogin={handleLogin}
+        onShowRegister={() => setAuthPage('register')}
+      />
+    )
+  }
+
+  if (role === 'ADMIN') {
+    let adminContent = null
+
+    if (adminPage === 'dashboard') {
+      adminContent = (
+        <AdminDashboardPage
+          members={adminMembers}
+          coaches={adminCoaches}
+          payments={adminPayments}
+          packages={adminPackages}
+          loading={adminLoading}
+          error={adminError}
+          useMock={useMock}
+          onEnableMock={() => setUseMock(true)}
+          onRetry={loadAdminData}
+          onNavigate={setAdminPage}
+        />
+      )
+    } else if (adminPage === 'pembayaran') {
+      adminContent = (
+        <AdminPaymentsPage
+          adminId={adminId}
+          payments={adminPayments}
+          useMock={useMock}
+          onPaymentVerified={handlePaymentVerified}
+        />
+      )
+    } else if (adminPage === 'members') {
+      adminContent = (
+        <AdminMembersPage
+          members={adminMembers}
+          packages={adminPackages}
+          useMock={useMock}
+          onSaveMember={handleSaveAdminMember}
+          onDeleteMember={handleDeleteAdminMember}
+        />
+      )
+    } else if (adminPage === 'coaches') {
+      adminContent = (
+        <AdminCoachesPage
+          coaches={adminCoaches}
+          loading={adminLoading}
+          error={adminError}
+          useMock={useMock}
+          onEnableMock={() => setUseMock(true)}
+          onRetry={loadAdminData}
+          onToggleAvailability={handleToggleAdminCoachAvailability}
+          onSaveCoach={handleSaveAdminCoach}
+          onDeleteCoach={handleDeleteAdminCoach}
+        />
+      )
+    } else if (adminPage === 'paket') {
+      adminContent = (
+        <AdminPackagesPage
+          packages={adminPackages}
+          loading={adminLoading}
+          error={adminError}
+          useMock={useMock}
+          onEnableMock={() => setUseMock(true)}
+          onRetry={loadAdminData}
+          onSavePackage={handleSaveAdminPackage}
+          onDeletePackage={handleDeleteAdminPackage}
+        />
+      )
+    }
+
+    return (
+      <>
+        <AdminLayout
+          activeMenu={adminPage}
+          pageTitle={ADMIN_TITLES[adminPage] || 'Dashboard Admin'}
+          onNavigate={setAdminPage}
+          onLogout={handleLogout}
+        >
+          <RoleGuard user={user} allowedRoles={['ADMIN']}>
+            {adminContent}
+          </RoleGuard>
+        </AdminLayout>
+      </>
+    )
+  }
+
+  if (role === 'COACH') {
+    let coachContent = null
+
+    if (coachPage === 'dashboard' || coachPage === 'ketersediaan') {
+      coachContent = (
+        <CoachDashboardPage
+          coachId={coachId}
+          available={Boolean(coachProfile?.ketersediaan)}
+          sessions={coachSessions}
+          members={MOCK_COACHED_MEMBERS}
+          loading={coachLoading}
+          error={coachError}
+          useMock={useMock}
+          availabilityOnly={coachPage === 'ketersediaan'}
+          onEnableMock={() => setUseMock(true)}
+          onRetry={loadCoachData}
+          onAvailabilityChange={handleCoachAvailabilityChange}
+          onOpenSession={handleOpenSession}
+          onGoToMembers={() => setCoachPage('members')}
+        />
+      )
+    } else if (coachPage === 'jadwal') {
+      coachContent = (
+        <CoachSessionDetailPage
+          sessions={coachSessions}
+          selectedSessionId={selectedSessionId}
+          useMock={useMock}
+          onSelectSession={setSelectedSessionId}
+          onNoteSaved={handleNoteSaved}
+        />
+      )
+    } else if (coachPage === 'profil') {
+      coachContent = (
+        <CoachProfilePage
+          coachId={coachId}
+          profile={coachProfile}
+          loading={coachLoading}
+          error={coachError}
+          useMock={useMock}
+          onEnableMock={() => setUseMock(true)}
+          onRetry={loadCoachData}
+          onSaveProfile={handleSaveCoachProfile}
+        />
+      )
+    } else if (coachPage === 'members') {
+      coachContent = (
+        <CoachMembersPage
+          members={MOCK_COACHED_MEMBERS}
+          useMock={useMock}
+          onViewProgress={handleOpenSession}
+        />
+      )
+    }
+
+    return (
+      <>
+        <CoachLayout
+          activeMenu={coachPage}
+          pageTitle={COACH_TITLES[coachPage] || 'Dashboard Coach'}
+          onNavigate={setCoachPage}
+          onLogout={handleLogout}
+        >
+          <RoleGuard user={user} allowedRoles={['COACH']}>
+            {coachContent}
+          </RoleGuard>
+        </CoachLayout>
+      </>
+    )
+  }
+
+  let memberContent = null
+  if (memberPage === 'bmi') {
+    memberContent = <BmiPage />
+  } else if (memberPage === 'coach') {
+    memberContent = (
+      <CoachSelectionPage
+        coaches={MOCK_ADMIN_COACHES}
+        selectedCoachId={selectedCoachId}
+        onSelectCoach={setSelectedCoachId}
+      />
+    )
+  } else if (memberPage === 'paket') {
+    memberContent = (
+      <PackagesPage
+        onSelectPackage={handleSelectPackage}
+      />
+    )
+  } else if (memberPage === 'langganan') {
+    memberContent = (
+      <RoleGuard user={user} allowedRoles={['MEMBER']}>
+        <SubscriptionPage
+          memberId={memberId}
+          useMock={useMock}
+          onEnableMock={() => setUseMock(true)}
+          onGoToPackages={() => setMemberPage('paket')}
+        />
+      </RoleGuard>
+    )
+  } else if (memberPage === 'pembayaran') {
+    memberContent = (
+      <RoleGuard user={user} allowedRoles={['MEMBER']}>
+        <PaymentPage
+          memberId={memberId}
+          initialPackageId={selectedPackageId}
+          useMock={useMock}
+          onEnableMock={() => setUseMock(true)}
+        />
+      </RoleGuard>
+    )
+  } else {
+    memberContent = (
+      <div className="gy-state-box">
+        <p className="gy-state-title">{MEMBER_TITLES[memberPage] || 'Halaman'}</p>
+        <p>Halaman ini berada di area tugas Anggota 1 dan akan dihubungkan saat integrasi.</p>
+      </div>
+    )
+  }
 
   return (
     <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
+      <MemberLayout
+        activeMenu={memberPage}
+        pageTitle={MEMBER_TITLES[memberPage] || 'GYM YAM'}
+        roleLabel={role === 'MEMBER' ? 'Member' : 'Guest'}
+        onNavigate={setMemberPage}
+        onLogout={handleLogout}
+      >
+        {memberContent}
+      </MemberLayout>
     </>
   )
 }
-
-export default App

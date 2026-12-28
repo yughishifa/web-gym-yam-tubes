@@ -57,6 +57,7 @@ public class AuthService {
         Double tinggiCm
     ) throws SQLException {
         String normalizedEmail = normalizeEmail(email);
+        validatePassword(plainPassword);
         if (penggunaDao.emailExists(normalizedEmail)) {
             throw new IllegalArgumentException("Email sudah terdaftar.");
         }
@@ -90,6 +91,7 @@ public class AuthService {
         boolean ketersediaan
     ) throws SQLException {
         String normalizedEmail = normalizeEmail(email);
+        validatePassword(plainPassword);
         if (penggunaDao.emailExists(normalizedEmail)) {
             throw new IllegalArgumentException("Email sudah terdaftar.");
         }
@@ -239,5 +241,11 @@ public class AuthService {
             throw new IllegalArgumentException("Email tidak boleh kosong.");
         }
         return email.trim().toLowerCase();
+    }
+
+    private void validatePassword(String plainPassword) {
+        if (plainPassword == null || plainPassword.length() < 8) {
+            throw new IllegalArgumentException("Password minimal 8 karakter.");
+        }
     }
 }

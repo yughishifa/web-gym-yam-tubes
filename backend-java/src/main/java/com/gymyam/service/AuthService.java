@@ -46,7 +46,11 @@ public class AuthService {
         this.coachDao = coachDao;
         this.adminDao = adminDao;
     }
-
+    private void validatePassword(String plainPassword) {
+        if (plainPassword == null || plainPassword.length() < 8) {
+            throw new IllegalArgumentException("Password minimal 8 karakter.");
+        }
+    }
     public AuthResult registerMember(
         String nama,
         String email,
@@ -243,9 +247,45 @@ public class AuthService {
         return email.trim().toLowerCase();
     }
 
-    private void validatePassword(String plainPassword) {
-        if (plainPassword == null || plainPassword.length() < 8) {
-            throw new IllegalArgumentException("Password minimal 8 karakter.");
+    public AuthResult registerAdmin(
+        String nama,
+        String email,
+        String plainPassword,
+        String noHp
+    ) throws SQLException {
+        String normalizedEmail = normalizeEmail(email);
+        if (penggunaDao.emailExists(normalizedEmail)) {
+            throw new IllegalArgumentException("Email sudah terdaftar.");
         }
+
+        String passwordHash = PasswordHasher.hash(plainPassword);
+
+        try (Connection conn = DatabaseConfig.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                int idPengguna = insertPenggunaTx(conn, nama, normalizedEmail, passwordHash, Role.ADMIN, noHp);
+                int idAdmin = insertAdminTx(conn, idPengguna);
+                conn.commit();
+
+                return new AuthResult(idPengguna, idAdmin, nama, normalizedEmail, Role.ADMIN, noHp);
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+        }
+    }
+
+    private int insertAdminTx(Connection conn, int idPengguna) throws SQLException {
+        String sql = "INSERT INTO admin (idPengguna) VALUES (?)";
+        try (PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            stmt.setInt(1, idPengguna);
+            stmt.executeUpdate();
+            try (ResultSet keys = stmt.getGeneratedKeys()) {
+                if (keys.next()) return keys.getInt(1);
+            }
+        }
+        throw new SQLException("Gagal mengambil idAdmin yang baru dibuat.");
     }
 }

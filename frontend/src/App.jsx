@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
+
+// Layouts & Guards
 import AdminLayout from './components/AdminLayout'
 import CoachLayout from './components/CoachLayout'
 import MemberLayout from './components/MemberLayout'
 import RoleGuard from './components/RoleGuard'
+
+// Services
 import {
   fetchAdminCoaches,
   fetchAdminPackages,
@@ -30,6 +34,8 @@ import {
   saveLocalCoachProfile,
   saveLocalCoachSessions,
 } from './services/coachApi'
+
+// Pages
 import AdminCoachesPage from './pages/AdminCoachesPage'
 import AdminDashboardPage from './pages/AdminDashboardPage'
 import AdminMembersPage from './pages/AdminMembersPage'
@@ -41,13 +47,16 @@ import CoachMembersPage from './pages/CoachMembersPage'
 import CoachProfilePage from './pages/CoachProfilePage'
 import CoachSelectionPage from './pages/CoachSelectionPage'
 import CoachSessionDetailPage from './pages/CoachSessionDetailPage'
-import LandingPage from './pages/LandingPage'
+import GuestBmiPage from './pages/GuestBmiPage'
+import LoginPage from './pages/LoginPage'
+import LogoutPage from './pages/LogoutPage'
+import MemberDashboardPage from './pages/MemberDashboardPage'
 import PackagesPage from './pages/PackagesPage'
 import PaymentPage from './pages/PaymentPage'
 import RegisterPage from './pages/RegisterPage'
 import SubscriptionPage from './pages/SubscriptionPage'
-import LoginPage from './pages/LoginPage'
-import LogoutPage from './pages/LogoutPage'
+
+// Utils & Styles
 import {
   clearCurrentUser,
   getAdminProfileId,
@@ -84,16 +93,32 @@ const ADMIN_TITLES = {
   paket: 'Kelola Paket Membership',
 }
 
+const GUEST_ROUTE_MAP = {
+  '/': 'landing',
+  '/login': 'login',
+  '/register': 'register',
+}
+
+const MEMBER_ROUTE_MAP = {
+  '/member/bmi': 'bmi',
+  '/member/packages': 'paket',
+  '/member/payments': 'pembayaran',
+  '/member/subscription': 'langganan',
+  '/member/coach': 'coach',
+  '/member/schedule': 'jadwal',
+}
+
 function nextId(list, key) {
   const max = list.reduce((acc, item) => Math.max(acc, Number(item[key] || 0)), 0)
   return max + 1
 }
 
 export default function App() {
+  // Auth & Navigation State
   const [user, setUser] = useState(() => getCurrentUser())
   const [showLogoutPage, setShowLogoutPage] = useState(false)
   const [authPage, setAuthPage] = useState('landing')
-  const [memberPage, setMemberPage] = useState('paket')
+  const [memberPage, setMemberPage] = useState('dashboard')
   const [coachPage, setCoachPage] = useState('dashboard')
   const [adminPage, setAdminPage] = useState('dashboard')
   const [selectedPackageId, setSelectedPackageId] = useState(null)
@@ -101,13 +126,13 @@ export default function App() {
   const [selectedSessionId, setSelectedSessionId] = useState(42)
   const [useMock, setUseMock] = useState(false)
 
-  // State Coach
+  // Coach State
   const [coachProfile, setCoachProfile] = useState(MOCK_COACH_PROFILE)
   const [coachSessions, setCoachSessions] = useState(MOCK_COACH_SESSIONS)
   const [coachLoading, setCoachLoading] = useState(false)
   const [coachError, setCoachError] = useState('')
 
-  // State Admin
+  // Admin State
   const [adminMembers, setAdminMembers] = useState(() => getLocalAdminMembers() || MOCK_ADMIN_MEMBERS)
   const [adminCoaches, setAdminCoaches] = useState(() => getLocalAdminCoaches() || MOCK_ADMIN_COACHES)
   const [adminPayments, setAdminPayments] = useState(() => getLocalAdminPayments() || MOCK_ADMIN_PAYMENTS)
@@ -120,8 +145,10 @@ export default function App() {
   const coachId = getCoachProfileId(user)
   const adminId = getAdminProfileId(user)
 
+  // --- Data Loaders ---
   const loadCoachData = useCallback(async () => {
     if (role !== 'COACH') return
+
     setCoachLoading(true)
     setCoachError('')
 
@@ -163,6 +190,7 @@ export default function App() {
 
   const loadAdminData = useCallback(async () => {
     if (role !== 'ADMIN') return
+
     setAdminLoading(true)
     setAdminError('')
 
@@ -217,6 +245,15 @@ export default function App() {
     loadAdminData()
   }, [loadAdminData])
 
+  // --- Navigation & Auth Handlers ---
+  function handleGuestNavigate(path) {
+    setAuthPage(GUEST_ROUTE_MAP[path] || 'landing')
+  }
+
+  function handleMemberDashboardNavigate(target) {
+    setMemberPage(MEMBER_ROUTE_MAP[target] || target)
+  }
+
   function handleSelectPackage(paket) {
     setSelectedPackageId(paket.idPaket)
   }
@@ -227,7 +264,7 @@ export default function App() {
     setShowLogoutPage(false)
     setAuthPage('login')
     setUseMock(false)
-    setMemberPage('paket')
+    setMemberPage('dashboard')
     setCoachPage('dashboard')
     setAdminPage('dashboard')
   }
@@ -241,7 +278,7 @@ export default function App() {
     setAuthPage('login')
   }
 
-  // Handler Coach
+  // --- Coach Handlers ---
   function handleCoachAvailabilityChange(nextAvailable) {
     setCoachProfile((prev) => {
       const updated = { ...prev, ketersediaan: nextAvailable }
@@ -277,7 +314,7 @@ export default function App() {
     setCoachPage('jadwal')
   }
 
-  // Handler Admin
+  // --- Admin Handlers ---
   function handleSaveAdminMember(payload, editingId) {
     setAdminMembers((prev) => {
       const updated = editingId
@@ -339,27 +376,29 @@ export default function App() {
   }
 
   function handlePaymentVerified(pembayaranId, approved, verifierAdminId) {
-    let targetMemberId = null
+    const targetMemberId =
+      adminPayments.find((item) => item.idPembayaran === pembayaranId)?.idMember ?? null
+
     setAdminPayments((prev) => {
-      const updated = prev.map((item) => {
-        if (item.idPembayaran !== pembayaranId) return item
-        targetMemberId = item.idMember
-        return {
-          ...item,
-          idAdmin: verifierAdminId ?? item.idAdmin ?? null,
-          statusBayar: approved ? 'VERIFIED' : 'REJECTED',
-        }
-      })
+      const updated = prev.map((item) =>
+        item.idPembayaran === pembayaranId
+          ? {
+              ...item,
+              idAdmin: verifierAdminId ?? item.idAdmin ?? null,
+              statusBayar: approved ? 'VERIFIED' : 'REJECTED',
+            }
+          : item
+      )
       saveLocalAdminPayments(updated)
       return updated
     })
 
     if (approved && targetMemberId != null) {
       setAdminMembers((prev) => {
-        const updated = prev.map((m) =>
-          Number(m.idMember) === Number(targetMemberId)
-            ? { ...m, statusLangganan: 'ACTIVE' }
-            : m
+        const updated = prev.map((member) =>
+          Number(member.idMember) === Number(targetMemberId)
+            ? { ...member, statusLangganan: 'ACTIVE' }
+            : member
         )
         saveLocalAdminMembers(updated)
         return updated
@@ -391,6 +430,186 @@ export default function App() {
     })
   }
 
+  // --- Role Content Renderers ---
+  function renderAdminContent() {
+    switch (adminPage) {
+      case 'dashboard':
+        return (
+          <AdminDashboardPage
+            members={adminMembers}
+            coaches={adminCoaches}
+            payments={adminPayments}
+            packages={adminPackages}
+            loading={adminLoading}
+            error={adminError}
+            useMock={useMock}
+            onEnableMock={() => setUseMock(true)}
+            onRetry={loadAdminData}
+            onNavigate={setAdminPage}
+          />
+        )
+      case 'pembayaran':
+        return (
+          <AdminPaymentsPage
+            adminId={adminId}
+            payments={adminPayments}
+            useMock={useMock}
+            onPaymentVerified={handlePaymentVerified}
+          />
+        )
+      case 'members':
+        return (
+          <AdminMembersPage
+            members={adminMembers}
+            packages={adminPackages}
+            useMock={useMock}
+            onSaveMember={handleSaveAdminMember}
+            onDeleteMember={handleDeleteAdminMember}
+          />
+        )
+      case 'coaches':
+        return (
+          <AdminCoachesPage
+            coaches={adminCoaches}
+            loading={adminLoading}
+            error={adminError}
+            useMock={useMock}
+            onEnableMock={() => setUseMock(true)}
+            onRetry={loadAdminData}
+            onToggleAvailability={handleToggleAdminCoachAvailability}
+            onSaveCoach={handleSaveAdminCoach}
+            onDeleteCoach={handleDeleteAdminCoach}
+          />
+        )
+      case 'paket':
+        return (
+          <AdminPackagesPage
+            packages={adminPackages}
+            loading={adminLoading}
+            error={adminError}
+            useMock={useMock}
+            onEnableMock={() => setUseMock(true)}
+            onRetry={loadAdminData}
+            onSavePackage={handleSaveAdminPackage}
+            onDeletePackage={handleDeleteAdminPackage}
+          />
+        )
+      default:
+        return null
+    }
+  }
+
+  function renderCoachContent() {
+    switch (coachPage) {
+      case 'dashboard':
+      case 'ketersediaan':
+        return (
+          <CoachDashboardPage
+            coachId={coachId}
+            available={Boolean(coachProfile?.ketersediaan)}
+            sessions={coachSessions}
+            members={MOCK_COACHED_MEMBERS}
+            loading={coachLoading}
+            error={coachError}
+            useMock={useMock}
+            availabilityOnly={coachPage === 'ketersediaan'}
+            onEnableMock={() => setUseMock(true)}
+            onRetry={loadCoachData}
+            onAvailabilityChange={handleCoachAvailabilityChange}
+            onOpenSession={handleOpenSession}
+            onGoToMembers={() => setCoachPage('members')}
+          />
+        )
+      case 'jadwal':
+        return (
+          <CoachSessionDetailPage
+            sessions={coachSessions}
+            selectedSessionId={selectedSessionId}
+            useMock={useMock}
+            onSelectSession={setSelectedSessionId}
+            onNoteSaved={handleNoteSaved}
+          />
+        )
+      case 'profil':
+        return (
+          <CoachProfilePage
+            coachId={coachId}
+            profile={coachProfile}
+            loading={coachLoading}
+            error={coachError}
+            useMock={useMock}
+            onEnableMock={() => setUseMock(true)}
+            onRetry={loadCoachData}
+            onSaveProfile={handleSaveCoachProfile}
+          />
+        )
+      case 'members':
+        return (
+          <CoachMembersPage
+            members={MOCK_COACHED_MEMBERS}
+            useMock={useMock}
+            onViewProgress={handleOpenSession}
+          />
+        )
+      default:
+        return null
+    }
+  }
+
+  function renderMemberContent() {
+    switch (memberPage) {
+      case 'dashboard':
+        return (
+          <MemberDashboardPage
+            user={user}
+            onNavigate={handleMemberDashboardNavigate}
+          />
+        )
+      case 'bmi':
+        return <BmiPage />
+      case 'coach':
+        return (
+          <CoachSelectionPage
+            coaches={MOCK_ADMIN_COACHES}
+            selectedCoachId={selectedCoachId}
+            onSelectCoach={setSelectedCoachId}
+          />
+        )
+      case 'paket':
+        return <PackagesPage onSelectPackage={handleSelectPackage} />
+      case 'langganan':
+        return (
+          <RoleGuard user={user} allowedRoles={['MEMBER']}>
+            <SubscriptionPage
+              memberId={memberId}
+              useMock={useMock}
+              onEnableMock={() => setUseMock(true)}
+              onGoToPackages={() => setMemberPage('paket')}
+            />
+          </RoleGuard>
+        )
+      case 'pembayaran':
+        return (
+          <RoleGuard user={user} allowedRoles={['MEMBER']}>
+            <PaymentPage
+              memberId={memberId}
+              initialPackageId={selectedPackageId}
+              useMock={useMock}
+              onEnableMock={() => setUseMock(true)}
+            />
+          </RoleGuard>
+        )
+      default:
+        return (
+          <div className="gy-state-box">
+            <p className="gy-state-title">{MEMBER_TITLES[memberPage] || 'Halaman'}</p>
+            <p>Halaman ini berada di area tugas Anggota 1 dan akan dihubungkan saat integrasi.</p>
+          </div>
+        )
+    }
+  }
+
+  // --- Guest / Auth Screens ---
   if (!['MEMBER', 'COACH', 'ADMIN'].includes(role)) {
     if (showLogoutPage) {
       return (
@@ -403,12 +622,7 @@ export default function App() {
       )
     }
     if (authPage === 'landing') {
-      return (
-        <LandingPage
-          onShowLogin={() => setAuthPage('login')}
-          onShowRegister={() => setAuthPage('register')}
-        />
-      )
+      return <GuestBmiPage onNavigate={handleGuestNavigate} />
     }
     if (authPage === 'register') {
       return (
@@ -426,217 +640,46 @@ export default function App() {
     )
   }
 
+  // --- Authenticated Role Layouts ---
   if (role === 'ADMIN') {
-    let adminContent = null
-
-    if (adminPage === 'dashboard') {
-      adminContent = (
-        <AdminDashboardPage
-          members={adminMembers}
-          coaches={adminCoaches}
-          payments={adminPayments}
-          packages={adminPackages}
-          loading={adminLoading}
-          error={adminError}
-          useMock={useMock}
-          onEnableMock={() => setUseMock(true)}
-          onRetry={loadAdminData}
-          onNavigate={setAdminPage}
-        />
-      )
-    } else if (adminPage === 'pembayaran') {
-      adminContent = (
-        <AdminPaymentsPage
-          adminId={adminId}
-          payments={adminPayments}
-          useMock={useMock}
-          onPaymentVerified={handlePaymentVerified}
-        />
-      )
-    } else if (adminPage === 'members') {
-      adminContent = (
-        <AdminMembersPage
-          members={adminMembers}
-          packages={adminPackages}
-          useMock={useMock}
-          onSaveMember={handleSaveAdminMember}
-          onDeleteMember={handleDeleteAdminMember}
-        />
-      )
-    } else if (adminPage === 'coaches') {
-      adminContent = (
-        <AdminCoachesPage
-          coaches={adminCoaches}
-          loading={adminLoading}
-          error={adminError}
-          useMock={useMock}
-          onEnableMock={() => setUseMock(true)}
-          onRetry={loadAdminData}
-          onToggleAvailability={handleToggleAdminCoachAvailability}
-          onSaveCoach={handleSaveAdminCoach}
-          onDeleteCoach={handleDeleteAdminCoach}
-        />
-      )
-    } else if (adminPage === 'paket') {
-      adminContent = (
-        <AdminPackagesPage
-          packages={adminPackages}
-          loading={adminLoading}
-          error={adminError}
-          useMock={useMock}
-          onEnableMock={() => setUseMock(true)}
-          onRetry={loadAdminData}
-          onSavePackage={handleSaveAdminPackage}
-          onDeletePackage={handleDeleteAdminPackage}
-        />
-      )
-    }
-
     return (
-      <>
-        <AdminLayout
-          activeMenu={adminPage}
-          pageTitle={ADMIN_TITLES[adminPage] || 'Dashboard Admin'}
-          onNavigate={setAdminPage}
-          onLogout={handleLogout}
-        >
-          <RoleGuard user={user} allowedRoles={['ADMIN']}>
-            {adminContent}
-          </RoleGuard>
-        </AdminLayout>
-      </>
+      <AdminLayout
+        activeMenu={adminPage}
+        pageTitle={ADMIN_TITLES[adminPage] || 'Dashboard Admin'}
+        onNavigate={setAdminPage}
+        onLogout={handleLogout}
+      >
+        <RoleGuard user={user} allowedRoles={['ADMIN']}>
+          {renderAdminContent()}
+        </RoleGuard>
+      </AdminLayout>
     )
   }
 
   if (role === 'COACH') {
-    let coachContent = null
-
-    if (coachPage === 'dashboard' || coachPage === 'ketersediaan') {
-      coachContent = (
-        <CoachDashboardPage
-          coachId={coachId}
-          available={Boolean(coachProfile?.ketersediaan)}
-          sessions={coachSessions}
-          members={MOCK_COACHED_MEMBERS}
-          loading={coachLoading}
-          error={coachError}
-          useMock={useMock}
-          availabilityOnly={coachPage === 'ketersediaan'}
-          onEnableMock={() => setUseMock(true)}
-          onRetry={loadCoachData}
-          onAvailabilityChange={handleCoachAvailabilityChange}
-          onOpenSession={handleOpenSession}
-          onGoToMembers={() => setCoachPage('members')}
-        />
-      )
-    } else if (coachPage === 'jadwal') {
-      coachContent = (
-        <CoachSessionDetailPage
-          sessions={coachSessions}
-          selectedSessionId={selectedSessionId}
-          useMock={useMock}
-          onSelectSession={setSelectedSessionId}
-          onNoteSaved={handleNoteSaved}
-        />
-      )
-    } else if (coachPage === 'profil') {
-      coachContent = (
-        <CoachProfilePage
-          coachId={coachId}
-          profile={coachProfile}
-          loading={coachLoading}
-          error={coachError}
-          useMock={useMock}
-          onEnableMock={() => setUseMock(true)}
-          onRetry={loadCoachData}
-          onSaveProfile={handleSaveCoachProfile}
-        />
-      )
-    } else if (coachPage === 'members') {
-      coachContent = (
-        <CoachMembersPage
-          members={MOCK_COACHED_MEMBERS}
-          useMock={useMock}
-          onViewProgress={handleOpenSession}
-        />
-      )
-    }
-
     return (
-      <>
-        <CoachLayout
-          activeMenu={coachPage}
-          pageTitle={COACH_TITLES[coachPage] || 'Dashboard Coach'}
-          onNavigate={setCoachPage}
-          onLogout={handleLogout}
-        >
-          <RoleGuard user={user} allowedRoles={['COACH']}>
-            {coachContent}
-          </RoleGuard>
-        </CoachLayout>
-      </>
-    )
-  }
-
-  let memberContent = null
-  if (memberPage === 'bmi') {
-    memberContent = <BmiPage />
-  } else if (memberPage === 'coach') {
-    memberContent = (
-      <CoachSelectionPage
-        coaches={MOCK_ADMIN_COACHES}
-        selectedCoachId={selectedCoachId}
-        onSelectCoach={setSelectedCoachId}
-      />
-    )
-  } else if (memberPage === 'paket') {
-    memberContent = (
-      <PackagesPage
-        onSelectPackage={handleSelectPackage}
-      />
-    )
-  } else if (memberPage === 'langganan') {
-    memberContent = (
-      <RoleGuard user={user} allowedRoles={['MEMBER']}>
-        <SubscriptionPage
-          memberId={memberId}
-          useMock={useMock}
-          onEnableMock={() => setUseMock(true)}
-          onGoToPackages={() => setMemberPage('paket')}
-        />
-      </RoleGuard>
-    )
-  } else if (memberPage === 'pembayaran') {
-    memberContent = (
-      <RoleGuard user={user} allowedRoles={['MEMBER']}>
-        <PaymentPage
-          memberId={memberId}
-          initialPackageId={selectedPackageId}
-          useMock={useMock}
-          onEnableMock={() => setUseMock(true)}
-        />
-      </RoleGuard>
-    )
-  } else {
-    memberContent = (
-      <div className="gy-state-box">
-        <p className="gy-state-title">{MEMBER_TITLES[memberPage] || 'Halaman'}</p>
-        <p>Halaman ini berada di area tugas Anggota 1 dan akan dihubungkan saat integrasi.</p>
-      </div>
+      <CoachLayout
+        activeMenu={coachPage}
+        pageTitle={COACH_TITLES[coachPage] || 'Dashboard Coach'}
+        onNavigate={setCoachPage}
+        onLogout={handleLogout}
+      >
+        <RoleGuard user={user} allowedRoles={['COACH']}>
+          {renderCoachContent()}
+        </RoleGuard>
+      </CoachLayout>
     )
   }
 
   return (
-    <>
-      <MemberLayout
-        activeMenu={memberPage}
-        pageTitle={MEMBER_TITLES[memberPage] || 'GYM YAM'}
-        roleLabel={role === 'MEMBER' ? 'Member' : 'Guest'}
-        onNavigate={setMemberPage}
-        onLogout={handleLogout}
-      >
-        {memberContent}
-      </MemberLayout>
-    </>
+    <MemberLayout
+      activeMenu={memberPage}
+      pageTitle={MEMBER_TITLES[memberPage] || 'GYM YAM'}
+      roleLabel={role === 'MEMBER' ? 'Member' : 'Guest'}
+      onNavigate={setMemberPage}
+      onLogout={handleLogout}
+    >
+      {renderMemberContent()}
+    </MemberLayout>
   )
 }

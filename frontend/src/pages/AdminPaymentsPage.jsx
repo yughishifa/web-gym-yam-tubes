@@ -6,6 +6,7 @@ import {
   formatRupiahAdmin,
   verifyPayment,
 } from '../services/adminApi'
+import { getAdminProfileId, getCurrentUser } from '../utils/session'
 import { formatTanggalIndo } from '../utils/format'
 
 const FILTERS = [
@@ -19,13 +20,18 @@ export default function AdminPaymentsPage({
   adminId,
   payments,
   useMock,
+  error,
   onPaymentVerified,
+  onRefresh,
 }) {
   const [filter, setFilter] = useState('WAITING_VERIFICATION')
   const [query, setQuery] = useState('')
   const [processingId, setProcessingId] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
   const [feedback, setFeedback] = useState('')
   const [actionError, setActionError] = useState('')
+
+  const resolvedAdminId = adminId ?? getAdminProfileId(getCurrentUser())
 
   async function handleDecision(payment, approved) {
     setFeedback('')
@@ -33,27 +39,45 @@ export default function AdminPaymentsPage({
     setProcessingId(payment.idPembayaran)
 
     try {
+      let updated = null
       if (!useMock) {
-        if (!adminId) {
+        if (!resolvedAdminId) {
           setActionError('ID profil admin belum ditemukan di session login.')
           return
         }
-        await verifyPayment(payment.idPembayaran, adminId, approved)
+        updated = await verifyPayment(payment.idPembayaran, resolvedAdminId, approved)
       }
 
       if (onPaymentVerified) {
-        onPaymentVerified(payment.idPembayaran, approved, adminId)
+        await onPaymentVerified(payment.idPembayaran, approved, resolvedAdminId)
       }
 
-      setFeedback(
-        approved
-          ? `Pembayaran ${formatPaymentCode(payment.idPembayaran)} disetujui — status langganan diaktifkan.`
-          : `Pembayaran ${formatPaymentCode(payment.idPembayaran)} ditolak.`
-      )
+      const kode = formatPaymentCode(payment.idPembayaran)
+      if (!approved) {
+        setFeedback(`Pembayaran ${kode} ditolak.`)
+      } else if (!useMock && updated && String(updated.statusLangganan || '').toUpperCase() !== 'ACTIVE') {
+        setFeedback(`Pembayaran ${kode} disetujui, tetapi paket aktif tidak diganti karena sudah ada pembelian yang lebih baru.`)
+      } else {
+        const namaPaket = updated?.namaPaket || payment.namaPaket || 'baru'
+        setFeedback(`Pembayaran ${kode} disetujui — paket ${namaPaket} menjadi paket aktif.`)
+      }
     } catch (err) {
       setActionError(getErrorMessage(err))
     } finally {
       setProcessingId(null)
+    }
+  }
+
+  async function handleRefresh() {
+    if (!onRefresh || refreshing) return
+    setRefreshing(true)
+    setActionError('')
+    try {
+      await onRefresh()
+    } catch (err) {
+      setActionError(getErrorMessage(err))
+    } finally {
+      setRefreshing(false)
     }
   }
 
@@ -82,9 +106,9 @@ export default function AdminPaymentsPage({
         </div>
       )}
 
-      {actionError && (
+      {(actionError || error) && (
         <div className="gy-banner gy-banner--error">
-          <span>{actionError}</span>
+          <span>{actionError || error}</span>
         </div>
       )}
 
@@ -111,6 +135,16 @@ export default function AdminPaymentsPage({
               {f.label}
             </button>
           ))}
+          {!useMock && onRefresh && (
+            <button
+              type="button"
+              className="gy-btn gy-btn--secondary gy-btn--small"
+              disabled={refreshing || processingId !== null}
+              onClick={handleRefresh}
+            >
+              {refreshing ? 'Memuat...' : 'Muat Ulang'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -183,7 +217,7 @@ export default function AdminPaymentsPage({
 
       {!useMock && (
         <p className="gy-helper-text">
-          Catatan: aksi Setujui/Tolak memanggil endpoint PATCH /api/payments/verify dengan pembayaranId, adminId, dan disetujui. Daftar antrean sementara masih memakai data lokal karena endpoint GET list pembayaran admin belum tersedia.
+          Daftar pembayaran dan status verifikasi diambil serta disimpan langsung ke database.
         </p>
       )}
     </section>

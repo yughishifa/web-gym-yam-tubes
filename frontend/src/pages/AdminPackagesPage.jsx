@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { formatRupiahAdmin } from '../services/adminApi'
+import { getErrorMessage } from '../services/apiClient'
 
 const EMPTY_FORM = {
   namaPaket: '',
@@ -21,14 +22,18 @@ export default function AdminPackagesPage({
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
   const [confirmDeleteId, setConfirmDeleteId] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [deletingId, setDeletingId] = useState(null)
   const [feedback, setFeedback] = useState('')
   const [formError, setFormError] = useState('')
+  const [actionError, setActionError] = useState('')
 
   function openAddForm() {
     setEditingId(null)
     setForm(EMPTY_FORM)
     setFeedback('')
     setFormError('')
+    setActionError('')
     setShowForm(true)
   }
 
@@ -41,18 +46,23 @@ export default function AdminPackagesPage({
     })
     setFeedback('')
     setFormError('')
+    setActionError('')
     setShowForm(true)
   }
 
   function closeForm() {
+    if (submitting) return
     setShowForm(false)
     setEditingId(null)
     setFormError('')
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
+    if (submitting) return
+
     setFormError('')
+    setActionError('')
     setFeedback('')
 
     const namaPaket = form.namaPaket.trim()
@@ -72,30 +82,61 @@ export default function AdminPackagesPage({
       return
     }
 
-    if (onSavePackage) {
-      onSavePackage(
-        {
-          namaPaket,
-          harga,
-          durasiHari,
-          deskripsiLayanan: `${namaPaket} (${durasiHari} hari)`,
-        },
-        editingId
-      )
-    }
+    setSubmitting(true)
+    try {
+      if (onSavePackage) {
+        await onSavePackage(
+          {
+            namaPaket,
+            harga,
+            durasiHari,
+            deskripsiLayanan: `${namaPaket} (${durasiHari} hari)`,
+          },
+          editingId
+        )
+      }
 
-    setFeedback(
-      editingId
-        ? 'Paket membership berhasil diperbarui (penyimpanan lokal).'
-        : 'Paket membership baru ditambahkan (penyimpanan lokal).'
-    )
-    closeForm()
+      setFeedback(
+        editingId
+          ? useMock
+            ? 'Paket membership diperbarui (mode mock).'
+            : 'Paket membership berhasil diperbarui di database.'
+          : useMock
+            ? 'Paket membership ditambahkan (mode mock).'
+            : 'Paket membership baru berhasil disimpan ke database.'
+      )
+      setShowForm(false)
+      setEditingId(null)
+      setFormError('')
+    } catch (err) {
+      setFormError(getErrorMessage(err))
+    } finally {
+      setSubmitting(false)
+    }
   }
 
-  function handleConfirmDelete(idPaket) {
-    if (onDeletePackage) onDeletePackage(idPaket)
-    setConfirmDeleteId(null)
-    setFeedback('Paket membership dihapus (penyimpanan lokal).')
+  async function handleConfirmDelete(idPaket) {
+    if (deletingId !== null) return
+
+    setActionError('')
+    setFeedback('')
+    setDeletingId(idPaket)
+
+    try {
+      if (onDeletePackage) {
+        await onDeletePackage(idPaket)
+      }
+      setConfirmDeleteId(null)
+      setFeedback(
+        useMock
+          ? 'Paket membership dihapus (mode mock).'
+          : 'Paket membership berhasil dihapus dari database.'
+      )
+    } catch (err) {
+      setActionError(getErrorMessage(err))
+    } finally {
+      setDeletingId(null)
+    }
   }
 
   if (loading) {
@@ -137,11 +178,22 @@ export default function AdminPackagesPage({
         </div>
       )}
 
+      {actionError && (
+        <div className="gy-banner gy-banner--error">
+          <span>{actionError}</span>
+        </div>
+      )}
+
       <div className="gy-section-header" style={{ marginBottom: '18px' }}>
         <p className="gy-subtitle" style={{ margin: 0 }}>
           Kelola tier langganan yang tampil di katalog member.
         </p>
-        <button type="button" className="gy-btn gy-btn--primary gy-btn--small" onClick={openAddForm}>
+        <button
+          type="button"
+          className="gy-btn gy-btn--primary gy-btn--small"
+          disabled={submitting || deletingId !== null}
+          onClick={openAddForm}
+        >
           + Tambah Paket
         </button>
       </div>
@@ -164,6 +216,7 @@ export default function AdminPackagesPage({
                 type="text"
                 className="gy-input"
                 placeholder="Contoh: Platinum"
+                disabled={submitting}
                 value={form.namaPaket}
                 onChange={(e) => setForm((prev) => ({ ...prev, namaPaket: e.target.value }))}
               />
@@ -176,6 +229,7 @@ export default function AdminPackagesPage({
                 type="number"
                 className="gy-input"
                 placeholder="150000"
+                disabled={submitting}
                 value={form.harga}
                 onChange={(e) => setForm((prev) => ({ ...prev, harga: e.target.value }))}
               />
@@ -189,6 +243,7 @@ export default function AdminPackagesPage({
                 min="1"
                 step="1"
                 className="gy-input"
+                disabled={submitting}
                 value={form.durasiHari}
                 onChange={(e) => setForm((prev) => ({ ...prev, durasiHari: e.target.value }))}
               />
@@ -196,10 +251,10 @@ export default function AdminPackagesPage({
           </div>
 
           <div className="gy-form-actions">
-            <button type="submit" className="gy-btn gy-btn--primary">
-              {editingId ? 'Simpan Perubahan' : 'Simpan Paket'}
+            <button type="submit" className="gy-btn gy-btn--primary" disabled={submitting}>
+              {submitting ? 'Menyimpan...' : editingId ? 'Simpan Perubahan' : 'Simpan Paket'}
             </button>
-            <button type="button" className="gy-btn gy-btn--secondary" onClick={closeForm}>
+            <button type="button" className="gy-btn gy-btn--secondary" disabled={submitting} onClick={closeForm}>
               Batal
             </button>
           </div>
@@ -213,60 +268,72 @@ export default function AdminPackagesPage({
         </div>
       ) : (
         <div className="gy-admin-pkg-grid">
-          {packages.map((pkg) => (
-            <div key={pkg.idPaket} className="gy-card gy-admin-pkg-card">
-              <div>
-                <h3 className="gy-admin-pkg-name">{pkg.namaPaket}</h3>
-                <p className="gy-admin-pkg-price">{formatRupiahAdmin(pkg.harga)}</p>
-                <p className="gy-admin-pkg-meta">
-                  Durasi: {pkg.durasiHari} hari · ID #{pkg.idPaket}
-                </p>
-              </div>
+          {packages.map((pkg) => {
+            const isDeleting = deletingId === pkg.idPaket
 
-              {confirmDeleteId === pkg.idPaket ? (
-                <div className="gy-confirm-inline">
-                  <span>Hapus paket ini?</span>
-                  <button
-                    type="button"
-                    className="gy-action-link gy-action-link--danger"
-                    onClick={() => handleConfirmDelete(pkg.idPaket)}
-                  >
-                    Ya
-                  </button>
-                  <button
-                    type="button"
-                    className="gy-action-link"
-                    onClick={() => setConfirmDeleteId(null)}
-                  >
-                    Batal
-                  </button>
+            return (
+              <div key={pkg.idPaket} className="gy-card gy-admin-pkg-card">
+                <div>
+                  <h3 className="gy-admin-pkg-name">{pkg.namaPaket}</h3>
+                  <p className="gy-admin-pkg-price">{formatRupiahAdmin(pkg.harga)}</p>
+                  <p className="gy-admin-pkg-meta">
+                    Durasi: {pkg.durasiHari} hari · ID #{pkg.idPaket}
+                  </p>
                 </div>
-              ) : (
-                <div className="gy-row-actions">
-                  <button
-                    type="button"
-                    className="gy-btn gy-btn--secondary gy-btn--small"
-                    onClick={() => openEditForm(pkg)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="gy-btn gy-btn--danger gy-btn--small"
-                    onClick={() => setConfirmDeleteId(pkg.idPaket)}
-                  >
-                    Hapus
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
+
+                {confirmDeleteId === pkg.idPaket ? (
+                  <div className="gy-confirm-inline">
+                    <span>Hapus paket ini?</span>
+                    <button
+                      type="button"
+                      className="gy-action-link gy-action-link--danger"
+                      disabled={isDeleting}
+                      onClick={() => handleConfirmDelete(pkg.idPaket)}
+                    >
+                      {isDeleting ? '...' : 'Ya'}
+                    </button>
+                    <button
+                      type="button"
+                      className="gy-action-link"
+                      disabled={isDeleting}
+                      onClick={() => setConfirmDeleteId(null)}
+                    >
+                      Batal
+                    </button>
+                  </div>
+                ) : (
+                  <div className="gy-row-actions">
+                    <button
+                      type="button"
+                      className="gy-btn gy-btn--secondary gy-btn--small"
+                      disabled={submitting || deletingId !== null}
+                      onClick={() => openEditForm(pkg)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="gy-btn gy-btn--danger gy-btn--small"
+                      disabled={submitting || deletingId !== null}
+                      onClick={() => {
+                        setActionError('')
+                        setFeedback('')
+                        setConfirmDeleteId(pkg.idPaket)
+                      }}
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
       )}
 
       {!useMock && (
         <p className="gy-helper-text">
-          Catatan: daftar paket dimuat dari GET /api/packages; perubahan tambah/edit/hapus sementara disimpan lokal sampai endpoint CRUD paket tersedia di backend.
+          Perubahan tambah, edit, dan hapus paket terhubung ke endpoint /api/admin/packages di backend.
         </p>
       )}
     </section>

@@ -2,6 +2,7 @@
 backend-java/bin/
 backend-java/target/
 backend-java/out/
+backend-java/uploads/
 *.class
 *.log
 

@@ -56,7 +56,7 @@ CREATE TABLE langganan (
     idPaket INT NOT NULL,
     tanggalMulai DATE NULL,
     tanggalSelesai DATE NULL,
-    statusLangganan ENUM('PENDING', 'ACTIVE', 'EXPIRED') NOT NULL DEFAULT 'PENDING',
+    statusLangganan ENUM('PENDING', 'ACTIVE', 'EXPIRED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
     FOREIGN KEY (idMember) REFERENCES member(idMember),
     FOREIGN KEY (idPaket) REFERENCES paket_membership(idPaket)
 );
@@ -64,11 +64,15 @@ CREATE TABLE langganan (
 CREATE TABLE pembayaran (
     idPembayaran INT PRIMARY KEY AUTO_INCREMENT,
     idMember INT NOT NULL,
+    idLangganan INT NULL,
     idAdmin INT NULL,
     jumlahBayar DECIMAL(12,2) NOT NULL,
     tanggalBayar TIMESTAMP NULL,
+    tanggalVerifikasi TIMESTAMP NULL,
     statusBayar ENUM('UNPAID', 'WAITING_VERIFICATION', 'VERIFIED', 'REJECTED') NOT NULL DEFAULT 'UNPAID',
+    buktiPembayaran VARCHAR(255) NULL,
     FOREIGN KEY (idMember) REFERENCES member(idMember),
+    FOREIGN KEY (idLangganan) REFERENCES langganan(idLangganan),
     FOREIGN KEY (idAdmin) REFERENCES admin(idAdmin)
 );
 
@@ -78,6 +82,8 @@ CREATE TABLE sesi_bimbingan (
     idCoach INT NOT NULL,
     tanggalSesi DATETIME NOT NULL,
     catatanBimbingan TEXT,
+    statusSesi ENUM('SCHEDULED', 'COMPLETED', 'CANCELLED') NOT NULL DEFAULT 'SCHEDULED',
+    catatanAwal TEXT NULL,
     FOREIGN KEY (idMember) REFERENCES member(idMember),
     FOREIGN KEY (idCoach) REFERENCES personal_coach(idCoach)
 );

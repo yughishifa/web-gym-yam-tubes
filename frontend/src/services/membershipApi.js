@@ -101,17 +101,29 @@ export async function fetchActiveSubscription(memberId) {
   return apiRequest(`/api/memberships/active?memberId=${encodeURIComponent(memberId)}`)
 }
 
-export async function subscribePackage(memberId, paketId) {
+export async function fetchSubscriptionHistory(memberId) {
+  return apiRequest(`/api/memberships/history?memberId=${encodeURIComponent(memberId)}`)
+}
+
+export async function fetchMemberPayments(memberId) {
+  const query = memberId != null ? `?memberId=${encodeURIComponent(memberId)}` : ''
+  return apiRequest(`/api/payments${query}`)
+}
+
+export async function subscribePackage(memberId, paketId, buktiPembayaran) {
+  const body = {
+    memberId: Number(memberId),
+    paketId: Number(paketId),
+  }
+  if (buktiPembayaran != null) {
+    body.buktiPembayaran = buktiPembayaran
+  }
   return apiRequest('/api/memberships/subscribe', {
     method: 'POST',
-    body: JSON.stringify({
-      memberId: Number(memberId),
-      paketId: Number(paketId),
-    }),
+    body: JSON.stringify(body),
   })
 }
 
-// TODO: Ganti ke GET /api/memberships/history?memberId=... saat endpoint tersedia di backend
 export function getLocalSubscriptionHistory(memberId) {
   return readLocalList(`gym_yam_sub_history_${memberId ?? 'demo'}`)
 }

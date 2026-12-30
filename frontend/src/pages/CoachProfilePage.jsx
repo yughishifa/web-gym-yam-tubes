@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import StatusBadge from '../components/StatusBadge'
 import { getErrorMessage } from '../services/apiClient'
-import { updateCoachAvailability } from '../services/coachApi'
+import { updateCoachProfile } from '../services/coachApi'
 
 export default function CoachProfilePage({
   coachId,
@@ -31,34 +31,51 @@ export default function CoachProfilePage({
     setFeedback('')
     setSaveError('')
 
-    if (!spesialisasi.trim()) {
+    const trimmedSpesialisasi = spesialisasi.trim()
+    const trimmedBio = bio.trim()
+
+    if (!trimmedSpesialisasi) {
       setSaveError('Spesialisasi tidak boleh kosong.')
+      return
+    }
+
+    if (!useMock && !coachId) {
+      setSaveError('ID profil coach belum ditemukan di session login.')
       return
     }
 
     setSaving(true)
     try {
+      let updatedFromServer = null
       if (!useMock) {
-        if (!coachId) {
-          setSaveError('ID profil coach belum ditemukan di session login.')
-          return
-        }
-        await updateCoachAvailability(coachId, ketersediaan)
+        updatedFromServer = await updateCoachProfile({
+          coachId: Number(coachId),
+          spesialisasi: trimmedSpesialisasi,
+          bio: trimmedBio,
+          ketersediaan: Boolean(ketersediaan),
+        })
+      }
+
+      const nextProfile = {
+        ...profile,
+        ...(updatedFromServer && typeof updatedFromServer === 'object' ? updatedFromServer : {}),
+        idCoach: updatedFromServer?.idCoach ?? profile?.idCoach ?? Number(coachId),
+        spesialisasi: updatedFromServer?.spesialisasi ?? trimmedSpesialisasi,
+        bio: updatedFromServer?.bio ?? trimmedBio,
+        ketersediaan:
+          typeof updatedFromServer?.ketersediaan === 'boolean'
+            ? updatedFromServer.ketersediaan
+            : Boolean(ketersediaan),
       }
 
       if (onSaveProfile) {
-        onSaveProfile({
-          ...profile,
-          spesialisasi: spesialisasi.trim(),
-          bio: bio.trim(),
-          ketersediaan,
-        })
+        onSaveProfile(nextProfile)
       }
 
       setFeedback(
         useMock
           ? 'Profil coach disimpan (simulasi mode mock).'
-          : 'Ketersediaan diperbarui ke backend; spesialisasi & bio disimpan lokal sampai endpoint profil tersedia.'
+          : 'Profil coach berhasil disimpan ke database.'
       )
     } catch (err) {
       setSaveError(getErrorMessage(err))

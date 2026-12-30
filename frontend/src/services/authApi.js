@@ -8,7 +8,14 @@ export function login(email, password) {
 }
 
 export function registerMember(details) {
-  return apiRequest('/api/auth/register', {
+  return apiRequest('/api/auth/register-member', {
+    method: 'POST',
+    body: JSON.stringify(details),
+  })
+}
+
+export function registerCoach(details) {
+  return apiRequest('/api/auth/register-coach', {
     method: 'POST',
     body: JSON.stringify(details),
   })

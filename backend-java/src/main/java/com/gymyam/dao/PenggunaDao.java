@@ -63,6 +63,18 @@ public class PenggunaDao {
         }
     }
 
+    public boolean emailExistsForUpdate(String email, int idPengguna) throws SQLException {
+        String sql = "SELECT 1 FROM pengguna WHERE email = ? AND idPengguna != ? LIMIT 1";
+        try (Connection conn = DatabaseConfig.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, email.trim());
+            stmt.setInt(2, idPengguna);
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
     public int insertPengguna(String nama, String email, String passwordHash, Role role, String noHp) throws SQLException {
         String sql = """
             INSERT INTO pengguna (nama, email, password_hash, role, no_hp)

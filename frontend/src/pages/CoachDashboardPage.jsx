@@ -186,9 +186,9 @@ export default function CoachDashboardPage({
                       <div key={member.idMember} className="gy-active-member-row">
                         <span>{member.nama}</span>
                         <span className="gy-inline-sep">|</span>
-                        <span>Target: {String(member.target || '').toLowerCase()}</span>
+                        <span>{member.email || member.noHp || member.jenisKelamin || '-'}</span>
                         <span className="gy-inline-sep">|</span>
-                        <span>{member.sesiBulanIni} sesi bulan ini</span>
+                        <span>{Number(member.totalSesi ?? 0)} total sesi</span>
                       </div>
                     ))}
                   </div>
@@ -203,12 +203,6 @@ export default function CoachDashboardPage({
               )}
             </div>
           </div>
-
-          {!useMock && (
-            <p className="gy-helper-text">
-              Catatan: tombol ketersediaan sudah terhubung ke backend; daftar sesi & member bimbingan sementara masih memakai data mock karena endpoint filter per coach belum tersedia.
-            </p>
-          )}
         </>
       )}
     </section>

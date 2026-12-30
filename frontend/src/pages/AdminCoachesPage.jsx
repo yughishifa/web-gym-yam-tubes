@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import StatusBadge from '../components/StatusBadge'
 import { getErrorMessage } from '../services/apiClient'
-import { toggleCoachAvailabilityAdmin } from '../services/adminApi'
+import { toggleAdminCoachAvailability } from '../services/adminApi'
 
 const EMPTY_FORM = {
   nama: '',
   email: '',
+  password: '',
   noHp: '',
   spesialisasi: '',
   bio: '',
@@ -28,6 +29,8 @@ export default function AdminCoachesPage({
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
   const [togglingId, setTogglingId] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [deletingId, setDeletingId] = useState(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState(null)
   const [feedback, setFeedback] = useState('')
   const [actionError, setActionError] = useState('')
@@ -45,6 +48,7 @@ export default function AdminCoachesPage({
     setForm({
       nama: coach.nama || '',
       email: coach.email || '',
+      password: '',
       noHp: coach.noHp || '',
       spesialisasi: coach.spesialisasi || '',
       bio: coach.bio || '',
@@ -56,12 +60,15 @@ export default function AdminCoachesPage({
   }
 
   function closeForm() {
+    if (submitting) return
     setShowForm(false)
     setEditingId(null)
+    setForm(EMPTY_FORM)
     setActionError('')
   }
 
   async function handleToggle(coach) {
+    if (togglingId !== null || submitting || deletingId !== null) return
     setFeedback('')
     setActionError('')
     const nextValue = !coach.ketersediaan
@@ -69,13 +76,13 @@ export default function AdminCoachesPage({
 
     try {
       if (!useMock) {
-        await toggleCoachAvailabilityAdmin(coach.idCoach, nextValue)
+        await toggleAdminCoachAvailability(coach.idCoach, nextValue)
       }
       if (onToggleAvailability) onToggleAvailability(coach.idCoach, nextValue)
       setFeedback(
         useMock
           ? `Status ${coach.nama} diperbarui (mode mock).`
-          : `Status ketersediaan ${coach.nama} diperbarui di backend.`
+          : `Status ketersediaan ${coach.nama} diperbarui di database.`
       )
     } catch (err) {
       setActionError(getErrorMessage(err))
@@ -84,42 +91,89 @@ export default function AdminCoachesPage({
     }
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
+    if (submitting) return
+
     setFeedback('')
     setActionError('')
 
-    if (!form.nama.trim() || !form.spesialisasi.trim()) {
+    const nama = form.nama.trim()
+    const spesialisasi = form.spesialisasi.trim()
+    const email = form.email.trim()
+    const password = form.password.trim()
+    const noHp = form.noHp.trim()
+    const bio = form.bio.trim()
+
+    if (!nama || !spesialisasi) {
       setActionError('Nama coach dan spesialisasi wajib diisi.')
       return
     }
 
-    if (onSaveCoach) {
-      onSaveCoach(
-        {
-          nama: form.nama.trim(),
-          email: form.email.trim(),
-          noHp: form.noHp.trim(),
-          spesialisasi: form.spesialisasi.trim(),
-          bio: form.bio.trim(),
-          ketersediaan: Boolean(form.ketersediaan),
-        },
-        editingId
-      )
+    if (!editingId && password && password.length < 8) {
+      setActionError('Password minimal 8 karakter.')
+      return
     }
 
-    setFeedback(
-      editingId
-        ? 'Data coach diperbarui (penyimpanan lokal).'
-        : 'Coach baru ditambahkan (penyimpanan lokal).'
-    )
-    closeForm()
+    const payload = {
+      nama,
+      email,
+      noHp,
+      spesialisasi,
+      bio,
+      ketersediaan: Boolean(form.ketersediaan),
+    }
+    if (!editingId && password) {
+      payload.password = password
+    }
+
+    setSubmitting(true)
+    try {
+      if (onSaveCoach) {
+        await onSaveCoach(payload, editingId)
+      }
+
+      setFeedback(
+        editingId
+          ? useMock
+            ? 'Data coach diperbarui (mode mock).'
+            : 'Data coach berhasil diperbarui di database.'
+          : useMock
+            ? 'Coach baru ditambahkan (mode mock).'
+            : 'Coach baru berhasil disimpan ke database.'
+      )
+      setShowForm(false)
+      setEditingId(null)
+      setForm(EMPTY_FORM)
+    } catch (err) {
+      setActionError(getErrorMessage(err))
+    } finally {
+      setSubmitting(false)
+    }
   }
 
-  function handleConfirmDelete(idCoach) {
-    if (onDeleteCoach) onDeleteCoach(idCoach)
-    setConfirmDeleteId(null)
-    setFeedback('Data coach dihapus (penyimpanan lokal).')
+  async function handleConfirmDelete(idCoach) {
+    if (deletingId !== null || submitting) return
+
+    setFeedback('')
+    setActionError('')
+    setDeletingId(idCoach)
+
+    try {
+      if (onDeleteCoach) {
+        await onDeleteCoach(idCoach)
+      }
+      setConfirmDeleteId(null)
+      setFeedback(
+        useMock
+          ? 'Data coach dihapus (mode mock).'
+          : 'Data coach berhasil dihapus dari database.'
+      )
+    } catch (err) {
+      setActionError(getErrorMessage(err))
+    } finally {
+      setDeletingId(null)
+    }
   }
 
   if (loading) {
@@ -185,10 +239,16 @@ export default function AdminCoachesPage({
             placeholder="Cari nama atau spesialisasi coach..."
             aria-label="Cari coach"
             value={query}
+            disabled={submitting || deletingId !== null}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <button type="button" className="gy-btn gy-btn--primary gy-btn--small" onClick={openAddForm}>
+        <button
+          type="button"
+          className="gy-btn gy-btn--primary gy-btn--small"
+          disabled={submitting || deletingId !== null}
+          onClick={openAddForm}
+        >
           + Tambah Coach
         </button>
       </div>
@@ -204,6 +264,7 @@ export default function AdminCoachesPage({
                 id="gy-coach-nama"
                 type="text"
                 className="gy-input"
+                disabled={submitting}
                 value={form.nama}
                 onChange={(e) => setForm((prev) => ({ ...prev, nama: e.target.value }))}
               />
@@ -216,6 +277,7 @@ export default function AdminCoachesPage({
                 type="text"
                 className="gy-input"
                 placeholder="Contoh: Kardio & Kekuatan"
+                disabled={submitting}
                 value={form.spesialisasi}
                 onChange={(e) => setForm((prev) => ({ ...prev, spesialisasi: e.target.value }))}
               />
@@ -227,6 +289,8 @@ export default function AdminCoachesPage({
                 id="gy-coach-email"
                 type="email"
                 className="gy-input"
+                placeholder="Opsional (otomatis jika dikosongkan)"
+                disabled={submitting}
                 value={form.email}
                 onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
               />
@@ -238,10 +302,26 @@ export default function AdminCoachesPage({
                 id="gy-coach-hp"
                 type="text"
                 className="gy-input"
+                disabled={submitting}
                 value={form.noHp}
                 onChange={(e) => setForm((prev) => ({ ...prev, noHp: e.target.value }))}
               />
             </div>
+
+            {!editingId && (
+              <div className="gy-field">
+                <label className="gy-label" htmlFor="gy-coach-password">Password (Opsional)</label>
+                <input
+                  id="gy-coach-password"
+                  type="password"
+                  className="gy-input"
+                  placeholder="Minimal 8 karakter"
+                  disabled={submitting}
+                  value={form.password}
+                  onChange={(e) => setForm((prev) => ({ ...prev, password: e.target.value }))}
+                />
+              </div>
+            )}
           </div>
 
           <div className="gy-field">
@@ -249,6 +329,7 @@ export default function AdminCoachesPage({
             <textarea
               id="gy-coach-admin-bio"
               className="gy-textarea gy-textarea--bio"
+              disabled={submitting}
               value={form.bio}
               onChange={(e) => setForm((prev) => ({ ...prev, bio: e.target.value }))}
             />
@@ -262,6 +343,7 @@ export default function AdminCoachesPage({
                 role="switch"
                 aria-checked={form.ketersediaan}
                 className={`gy-switch ${form.ketersediaan ? 'gy-switch--on' : ''}`}
+                disabled={submitting}
                 onClick={() => setForm((prev) => ({ ...prev, ketersediaan: !prev.ketersediaan }))}
               >
                 <span className="gy-switch-thumb" />
@@ -271,10 +353,10 @@ export default function AdminCoachesPage({
           </div>
 
           <div className="gy-form-actions">
-            <button type="submit" className="gy-btn gy-btn--primary">
-              {editingId ? 'Simpan Perubahan' : 'Simpan Coach'}
+            <button type="submit" className="gy-btn gy-btn--primary" disabled={submitting}>
+              {submitting ? 'Menyimpan...' : editingId ? 'Simpan Perubahan' : 'Simpan Coach'}
             </button>
-            <button type="button" className="gy-btn gy-btn--secondary" onClick={closeForm}>
+            <button type="button" className="gy-btn gy-btn--secondary" disabled={submitting} onClick={closeForm}>
               Batal
             </button>
           </div>
@@ -300,75 +382,91 @@ export default function AdminCoachesPage({
                 </td>
               </tr>
             ) : (
-              filtered.map((coach) => (
-                <tr key={coach.idCoach}>
-                  <td>
-                    <span className="gy-cell-strong">{coach.nama || `Coach #${coach.idCoach}`}</span>
-                    <span className="gy-cell-sub">{coach.email || coach.noHp || `ID Pengguna: ${coach.idPengguna ?? '-'}`}</span>
-                  </td>
-                  <td>
-                    {coach.spesialisasi}
-                    {coach.bio && <span className="gy-cell-sub">{coach.bio}</span>}
-                  </td>
-                  <td>
-                    <StatusBadge
-                      status={coach.ketersediaan ? 'AVAILABLE' : 'UNAVAILABLE'}
-                      tone="soft"
-                    />
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className={`gy-switch ${coach.ketersediaan ? 'gy-switch--on' : ''}`}
-                      role="switch"
-                      aria-checked={Boolean(coach.ketersediaan)}
-                      aria-label={`Ubah ketersediaan ${coach.nama || coach.idCoach}`}
-                      disabled={togglingId === coach.idCoach}
-                      onClick={() => handleToggle(coach)}
-                    >
-                      <span className="gy-switch-thumb" />
-                    </button>
-                  </td>
-                  <td>
-                    {confirmDeleteId === coach.idCoach ? (
-                      <div className="gy-confirm-inline">
-                        <span>Hapus?</span>
-                        <button
-                          type="button"
-                          className="gy-action-link gy-action-link--danger"
-                          onClick={() => handleConfirmDelete(coach.idCoach)}
-                        >
-                          Ya
-                        </button>
-                        <button
-                          type="button"
-                          className="gy-action-link"
-                          onClick={() => setConfirmDeleteId(null)}
-                        >
-                          Batal
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="gy-row-actions">
-                        <button
-                          type="button"
-                          className="gy-action-link gy-action-link--primary"
-                          onClick={() => openEditForm(coach)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="gy-action-link gy-action-link--danger"
-                          onClick={() => setConfirmDeleteId(coach.idCoach)}
-                        >
-                          Hapus
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))
+              filtered.map((coach) => {
+                const isDeleting = deletingId === coach.idCoach
+                const isToggling = togglingId === coach.idCoach
+                const rowBusy = submitting || deletingId !== null || isToggling
+
+                return (
+                  <tr key={coach.idCoach}>
+                    <td>
+                      <span className="gy-cell-strong">{coach.nama || `Coach #${coach.idCoach}`}</span>
+                      <span className="gy-cell-sub">
+                        {coach.email || coach.noHp || `ID Pengguna: ${coach.idPengguna ?? '-'}`}
+                      </span>
+                    </td>
+                    <td>
+                      {coach.spesialisasi}
+                      {coach.bio && <span className="gy-cell-sub">{coach.bio}</span>}
+                    </td>
+                    <td>
+                      <StatusBadge
+                        status={coach.ketersediaan ? 'AVAILABLE' : 'UNAVAILABLE'}
+                        tone="soft"
+                      />
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className={`gy-switch ${coach.ketersediaan ? 'gy-switch--on' : ''}`}
+                        role="switch"
+                        aria-checked={Boolean(coach.ketersediaan)}
+                        aria-label={`Ubah ketersediaan ${coach.nama || coach.idCoach}`}
+                        disabled={rowBusy}
+                        onClick={() => handleToggle(coach)}
+                      >
+                        <span className="gy-switch-thumb" />
+                      </button>
+                    </td>
+                    <td>
+                      {confirmDeleteId === coach.idCoach ? (
+                        <div className="gy-confirm-inline">
+                          <span>Hapus?</span>
+                          <button
+                            type="button"
+                            className="gy-action-link gy-action-link--danger"
+                            disabled={isDeleting}
+                            onClick={() => handleConfirmDelete(coach.idCoach)}
+                          >
+                            {isDeleting ? '...' : 'Ya'}
+                          </button>
+                          <button
+                            type="button"
+                            className="gy-action-link"
+                            disabled={isDeleting}
+                            onClick={() => setConfirmDeleteId(null)}
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="gy-row-actions">
+                          <button
+                            type="button"
+                            className="gy-action-link gy-action-link--primary"
+                            disabled={rowBusy}
+                            onClick={() => openEditForm(coach)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="gy-action-link gy-action-link--danger"
+                            disabled={rowBusy}
+                            onClick={() => {
+                              setFeedback('')
+                              setActionError('')
+                              setConfirmDeleteId(coach.idCoach)
+                            }}
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })
             )}
           </tbody>
         </table>
@@ -376,7 +474,7 @@ export default function AdminCoachesPage({
 
       {!useMock && (
         <p className="gy-helper-text">
-          Catatan: daftar dan toggle ketersediaan terhubung ke backend; tambah/edit/hapus profil coach sementara disimpan lokal karena endpoint CRUD belum dibuka di server.
+          Daftar, toggle ketersediaan, tambah, edit, dan hapus profil coach terhubung ke endpoint /api/admin/coaches di backend.
         </p>
       )}
     </section>

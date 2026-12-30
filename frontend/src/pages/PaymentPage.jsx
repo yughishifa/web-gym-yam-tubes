@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import StatusBadge from '../components/StatusBadge'
 import { getErrorMessage } from '../services/apiClient'
 import {
+  fetchMemberPayments,
   fetchPackages,
   getLocalPaymentHistory,
   MOCK_PACKAGES,
@@ -11,6 +12,7 @@ import {
   subscribePackage,
 } from '../services/membershipApi'
 import { formatPaymentCode, formatRupiah, formatTanggalIndo } from '../utils/format'
+import { setPendingPackageDraft } from './PackagesPage'
 
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 
@@ -19,6 +21,7 @@ export default function PaymentPage({
   initialPackageId,
   useMock,
   onEnableMock,
+  onPaymentSubmitted,
 }) {
   const [packages, setPackages] = useState([])
   const [selectedPaketId, setSelectedPaketId] = useState(
@@ -30,9 +33,21 @@ export default function PaymentPage({
   const [submitMessage, setSubmitMessage] = useState('')
   const [submitError, setSubmitError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [refreshingPayments, setRefreshingPayments] = useState(false)
 
   const [proofFile, setProofFile] = useState(null)
   const [proofPreview, setProofPreview] = useState('')
+
+  const submitLockRef = useRef(false)
+  const fileInputRef = useRef(null)
+
+function fileToDataUrl(file) {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result)
+    reader.readAsDataURL(file)
+  })
+}
 
   const loadData = useCallback(async () => {
     setLoading(true)
@@ -51,7 +66,12 @@ export default function PaymentPage({
     }
 
     try {
-      const data = await fetchPackages()
+      const [data, payResult] = await Promise.all([
+        fetchPackages(),
+        memberId
+          ? fetchMemberPayments(memberId).catch(() => null)
+          : Promise.resolve(null),
+      ])
       const list = Array.isArray(data) ? data : []
       setPackages(list)
       setSelectedPaketId((prev) => {
@@ -61,7 +81,7 @@ export default function PaymentPage({
         }
         return list[0] ? String(list[0].idPaket) : ''
       })
-      setPayments(localHistory)
+      setPayments(Array.isArray(payResult) ? payResult : localHistory)
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
@@ -89,13 +109,20 @@ export default function PaymentPage({
     (paket) => String(paket.idPaket) === String(selectedPaketId)
   )
 
+  const hasPendingPayment = payments.some((row) => {
+    const status = String(row?.statusBayar || '').trim().toUpperCase()
+    return status === 'WAITING_VERIFICATION' || status === 'PENDING'
+  })
+
   function handleFileChange(event) {
     setSubmitError('')
     const file = event.target.files?.[0]
     if (!file) return
 
-    if (!file.type.startsWith('image/')) {
-      setSubmitError('Bukti transfer harus berupa file gambar (JPG/PNG).')
+    const isJpegOrPng = file.type === 'image/jpeg' || file.type === 'image/png';
+    const hasValidExt = /\.(jpg|jpeg|png)$/i.test(file.name);
+    if (!isJpegOrPng && !hasValidExt) {
+      setSubmitError('Bukti transfer harus berupa file gambar JPG/PNG.')
       event.target.value = ''
       return
     }
@@ -111,14 +138,34 @@ export default function PaymentPage({
     setProofPreview(URL.createObjectURL(file))
   }
 
+  async function handleRefreshPayments() {
+    if (refreshingPayments) return
+    setRefreshingPayments(true)
+    try {
+      if (!useMock && memberId) {
+        const fresh = await fetchMemberPayments(memberId)
+        if (Array.isArray(fresh)) setPayments(fresh)
+      }
+    } catch (err) {
+      setSubmitError(getErrorMessage(err))
+    } finally {
+      setRefreshingPayments(false)
+    }
+  }
+
   function handleRemoveFile() {
     if (proofPreview) URL.revokeObjectURL(proofPreview)
     setProofFile(null)
     setProofPreview('')
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
   }
 
   async function handleSubmit(event) {
     event.preventDefault()
+    if (submitLockRef.current || submitting) return
+
     setSubmitMessage('')
     setSubmitError('')
 
@@ -127,6 +174,19 @@ export default function PaymentPage({
       return
     }
 
+    if (hasPendingPayment) {
+      setSubmitError(
+        'Masih ada pembayaran berstatus "Menunggu". Tunggu verifikasi Admin terlebih dahulu.'
+      )
+      return
+    }
+
+    if (!proofFile) {
+      setSubmitError('Bukti transfer wajib diunggah sebelum melanjutkan pembayaran.')
+      return
+    }
+
+    submitLockRef.current = true
     setSubmitting(true)
 
     try {
@@ -148,6 +208,8 @@ export default function PaymentPage({
         saveLocalPaymentHistory(memberId, newPayment)
         saveLocalSubscriptionHistory(memberId, newSub)
         setPayments((prev) => [newPayment, ...prev])
+        setPendingPackageDraft(memberId, null)
+        onPaymentSubmitted?.(newSub, newPayment)
         setSubmitMessage('Simulasi berhasil: pengajuan pembayaran berstatus "Menunggu".')
         handleRemoveFile()
         return
@@ -158,7 +220,8 @@ export default function PaymentPage({
         return
       }
 
-      const result = await subscribePackage(memberId, selectedPackage.idPaket)
+      const buktiDataUrl = await fileToDataUrl(proofFile)
+      const result = await subscribePackage(memberId, selectedPackage.idPaket, buktiDataUrl)
       const langganan = result?.langganan
       const pembayaran = result?.pembayaran
 
@@ -170,11 +233,14 @@ export default function PaymentPage({
         saveLocalSubscriptionHistory(memberId, langganan)
       }
 
+      setPendingPackageDraft(memberId, null)
+      onPaymentSubmitted?.(langganan, pembayaran)
       setSubmitMessage('Pengajuan pembayaran berhasil dikirim dan berstatus "Menunggu".')
       handleRemoveFile()
     } catch (err) {
       setSubmitError(getErrorMessage(err))
     } finally {
+      submitLockRef.current = false
       setSubmitting(false)
     }
   }
@@ -218,6 +284,15 @@ export default function PaymentPage({
         </div>
       )}
 
+      {hasPendingPayment && (
+        <div className="gy-banner gy-banner--info">
+          <span>
+            Kamu sudah memiliki pengajuan pembayaran berstatus <strong>Menunggu</strong>. Tombol
+            bayar dikunci sampai Admin memverifikasi pembayaran tersebut.
+          </span>
+        </div>
+      )}
+
       {submitMessage && (
         <div className="gy-banner gy-banner--success">
           <span>{submitMessage}</span>
@@ -243,7 +318,7 @@ export default function PaymentPage({
               className="gy-select"
               value={selectedPaketId}
               onChange={(e) => setSelectedPaketId(e.target.value)}
-              disabled={packages.length === 0 || submitting}
+              disabled={packages.length === 0 || submitting || hasPendingPayment}
             >
               {packages.map((paket) => (
                 <option key={paket.idPaket} value={String(paket.idPaket)}>
@@ -267,17 +342,24 @@ export default function PaymentPage({
           </div>
 
           <div className="gy-field">
-            <span className="gy-label">Bukti Transfer (opsional)</span>
+            <span className="gy-label">Bukti Transfer (wajib)</span>
             <label className="gy-upload-box" htmlFor="gy-bukti-upload">
               {proofPreview ? (
-                <img src={proofPreview} alt="Pratinjau bukti transfer" className="gy-upload-preview" />
+                <img
+                  src={proofPreview}
+                  alt="Pratinjau bukti transfer"
+                  className="gy-upload-preview"
+                />
               ) : (
                 <span>Klik untuk unggah gambar</span>
               )}
               <input
+                ref={fileInputRef}
                 id="gy-bukti-upload"
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png"
+                required={!hasPendingPayment}
+                disabled={submitting}
                 className="gy-upload-input"
                 onChange={handleFileChange}
               />
@@ -285,27 +367,49 @@ export default function PaymentPage({
             {proofFile && (
               <div className="gy-upload-meta">
                 <span>{proofFile.name}</span>
-                <button type="button" className="gy-link-danger" onClick={handleRemoveFile}>
+                <button
+                  type="button"
+                  className="gy-link-danger"
+                  onClick={handleRemoveFile}
+                  disabled={submitting}
+                >
                   Hapus
                 </button>
               </div>
             )}
             <p className="gy-helper-text">
-              File bukti saat ini disimpan sebagai pratinjau lokal (endpoint backend belum menerima upload bukti).
+              File bukti wajib diunggah (JPG/PNG, maks. 2 MB). Saat ini masih disimpan sebagai
+              pratinjau lokal karena endpoint backend belum menerima upload bukti.
             </p>
           </div>
 
           <button
             type="submit"
             className="gy-btn gy-btn--primary gy-btn--full"
-            disabled={!selectedPackage || submitting}
+            disabled={!selectedPackage || !proofFile || hasPendingPayment || submitting}
           >
-            {submitting ? 'Memproses...' : 'Bayar Sekarang'}
+            {hasPendingPayment
+              ? 'Menunggu Verifikasi Admin'
+              : submitting
+                ? 'Memproses...'
+                : 'Bayar Sekarang'}
           </button>
         </form>
 
         <div className="gy-card">
-          <h2 className="gy-card-title">Riwayat Pembayaran</h2>
+          <div className="gy-section-header">
+            <h2 className="gy-card-title" style={{ margin: 0 }}>Riwayat Pembayaran</h2>
+            {!useMock && (
+              <button
+                type="button"
+                className="gy-btn gy-btn--secondary gy-btn--small"
+                disabled={refreshingPayments}
+                onClick={handleRefreshPayments}
+              >
+                {refreshingPayments ? 'Memuat...' : 'Muat Ulang'}
+              </button>
+            )}
+          </div>
           <div className="gy-table-wrap">
             <table className="gy-table">
               <thead>
@@ -314,12 +418,16 @@ export default function PaymentPage({
                   <th>Tanggal</th>
                   <th>Jumlah</th>
                   <th>Status</th>
+                  <th>Bukti</th>
                 </tr>
               </thead>
               <tbody>
                 {payments.length === 0 ? (
                   <tr>
-                    <td colSpan={4} style={{ textAlign: 'center', color: '#6c707c', padding: '24px' }}>
+                    <td
+                      colSpan={5}
+                      style={{ textAlign: 'center', color: '#6c707c', padding: '24px' }}
+                    >
                       Belum ada riwayat pembayaran.
                     </td>
                   </tr>
@@ -340,7 +448,8 @@ export default function PaymentPage({
           </div>
 
           <p className="gy-helper-text">
-            Status &quot;Menunggu&quot; berubah menjadi &quot;Terverifikasi&quot; setelah Admin mengecek pembayaran.
+            Status &quot;Menunggu&quot; berubah menjadi &quot;Terverifikasi&quot; setelah Admin
+            mengecek pembayaran.
           </p>
         </div>
       </div>

@@ -163,7 +163,7 @@ export default function AdminDashboardPage({
 
       {!useMock && (
         <p className="gy-helper-text">
-          Catatan: daftar paket dan coach diambil dari backend; data member dan antrean pembayaran sementara memakai data lokal karena endpoint list admin belum tersedia di server.
+          Catatan: daftar paket, coach, dan antrean pembayaran diambil dari backend/database; data master member sementara memakai data lokal.
         </p>
       )}
     </section>

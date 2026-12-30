@@ -1,130 +1,191 @@
-import { apiRequest } from './apiClient'
-import { readLocalObject, writeLocalObject } from '../utils/session'
+import { apiRequest } from "./apiClient";
+
+const COACH_PROFILE_KEY = "gymyam_coach_profile_v1";
+const COACH_SESSIONS_KEY = "gymyam_coach_sessions_v1";
 
 export const MOCK_COACH_PROFILE = {
   idCoach: 1,
-  idPengguna: 2,
-  nama: 'Rudi Santoso',
-  spesialisasi: 'Kardio & Kekuatan',
-  bio: '',
+  nama: "Coach Gym Yam",
+  spesialisasi: "Strength & Conditioning",
+  bio: "Pendampingan latihan terstruktur untuk member.",
   ketersediaan: true,
-}
+};
 
 export const MOCK_COACH_SESSIONS = [
   {
     idSesi: 42,
-    idMember: 101,
-    namaMember: 'Budi Santoso',
-    tanggalSesi: '2026-12-12T09:00:00',
-    statusSesi: 'SCHEDULED',
-    riwayatCatatan: [
-      {
-        id: 'n-2',
-        tanggal: '2026-12-10',
-        teks: 'Fokus pada pola makan, latihan kardio 20 menit.',
-      },
-      {
-        id: 'n-1',
-        tanggal: '2026-12-03',
-        teks: 'Latihan kekuatan dasar, perlu peregangan lebih lama.',
-      },
-    ],
+    idMember: 7,
+    namaMember: "Yughi Test",
+    tanggalSesi: "2026-12-28T09:00:00",
+    statusSesi: "SCHEDULED",
+    riwayatCatatan: [],
   },
-  {
-    idSesi: 43,
-    idMember: 102,
-    namaMember: 'Ani Lestari',
-    tanggalSesi: '2026-12-12T11:00:00',
-    statusSesi: 'COMPLETED',
-    riwayatCatatan: [
-      {
-        id: 'n-3',
-        tanggal: '2026-12-12',
-        teks: 'Mobilitas bahu dan pinggul membaik, lanjutkan peregangan dinamis.',
-      },
-    ],
-  },
-  {
-    idSesi: 44,
-    idMember: 103,
-    namaMember: 'Joko Riyadi',
-    tanggalSesi: '2026-12-12T16:00:00',
-    statusSesi: 'SCHEDULED',
-    riwayatCatatan: [
-      {
-        id: 'n-4',
-        tanggal: '2026-12-08',
-        teks: 'Naikkan beban bench press secara bertahap 2,5 kg minggu depan.',
-      },
-    ],
-  },
-]
+];
 
-export const MOCK_COACHED_MEMBERS = [
-  {
-    idMember: 101,
-    nama: 'Budi Santoso',
-    target: 'Menurunkan berat badan',
-    sesiBulanIni: 4,
-    status: 'ACTIVE',
-    latestSessionId: 42,
-  },
-  {
-    idMember: 102,
-    nama: 'Ani Lestari',
-    target: 'Fleksibilitas',
-    sesiBulanIni: 2,
-    status: 'ACTIVE',
-    latestSessionId: 43,
-  },
-  {
-    idMember: 103,
-    nama: 'Joko Riyadi',
-    target: 'Massa otot',
-    sesiBulanIni: 3,
-    status: 'ACTIVE',
-    latestSessionId: 44,
-  },
-]
-
-export async function fetchCoaches() {
-  return apiRequest('/api/coaches')
+function extractArray(res) {
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.data)) return res.data;
+  if (Array.isArray(res?.data?.data)) return res.data.data;
+  return [];
 }
 
-export async function updateCoachAvailability(coachId, tersedia) {
-  return apiRequest('/api/coaches/availability', {
-    method: 'PATCH',
-    body: JSON.stringify({
-      coachId: Number(coachId),
-      tersedia: Boolean(tersedia),
-    }),
-  })
+function readStorageMap(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
 }
 
-export async function saveSessionProgress(sesiId, catatanBimbingan) {
-  return apiRequest('/api/bookings/progress', {
-    method: 'PATCH',
-    body: JSON.stringify({
-      sesiId: Number(sesiId),
-      catatanBimbingan,
-    }),
-  })
+function writeStorageMap(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Abaikan error storage
+  }
 }
 
-// TODO: Ganti ke endpoint update profil coach saat tersedia di backend
 export function getLocalCoachProfile(coachId) {
-  return readLocalObject(`gym_yam_coach_profile_${coachId ?? 'demo'}`, null)
+  if (!coachId) return null;
+  const map = readStorageMap(COACH_PROFILE_KEY);
+  return map[String(coachId)] || null;
 }
 
 export function saveLocalCoachProfile(coachId, profile) {
-  writeLocalObject(`gym_yam_coach_profile_${coachId ?? 'demo'}`, profile)
+  if (!coachId) return;
+  const map = readStorageMap(COACH_PROFILE_KEY);
+  map[String(coachId)] = profile;
+  writeStorageMap(COACH_PROFILE_KEY, map);
 }
 
-// TODO: Ganti ke GET /api/bookings?coachId=... saat tersedia di backend
 export function getLocalCoachSessions(coachId) {
-  return readLocalObject(`gym_yam_coach_sessions_${coachId ?? 'demo'}`, null)
+  if (!coachId) return null;
+  const map = readStorageMap(COACH_SESSIONS_KEY);
+  return map[String(coachId)] || null;
 }
 
 export function saveLocalCoachSessions(coachId, sessions) {
-  writeLocalObject(`gym_yam_coach_sessions_${coachId ?? 'demo'}`, sessions)
+  if (!coachId) return;
+  const map = readStorageMap(COACH_SESSIONS_KEY);
+  map[String(coachId)] = sessions;
+  writeStorageMap(COACH_SESSIONS_KEY, map);
+}
+
+export async function fetchCoaches() {
+  const res = await apiRequest("/api/coaches", { method: "GET" });
+  return extractArray(res);
+}
+
+export async function fetchCoachProfile(coachId) {
+  if (!coachId) throw new Error("coachId tidak valid.");
+  return apiRequest(
+    `/api/coach/profile?coachId=${encodeURIComponent(coachId)}`,
+    { method: "GET" }
+  );
+}
+
+export async function updateCoachProfile(payload) {
+  const coachId = payload?.coachId ?? payload?.idCoach;
+  if (!coachId) throw new Error("coachId tidak valid.");
+
+  return apiRequest("/api/coach/profile", {
+    method: "PATCH",
+    body: JSON.stringify({
+      coachId: Number(coachId),
+      spesialisasi: String(payload?.spesialisasi ?? "").trim(),
+      bio: String(payload?.bio ?? "").trim(),
+      ketersediaan: Boolean(payload?.ketersediaan),
+    }),
+  });
+}
+
+export async function fetchCoachMembers(coachId) {
+  if (!coachId) throw new Error("coachId tidak valid.");
+  const res = await apiRequest(
+    `/api/coach/members?coachId=${encodeURIComponent(coachId)}`,
+    { method: "GET" }
+  );
+  return extractArray(res);
+}
+
+export async function updateCoachAvailability(coachId, ketersediaan) {
+  if (!coachId) throw new Error("coachId tidak valid.");
+  return apiRequest("/api/coach/availability", {
+    method: "PATCH",
+    body: JSON.stringify({
+      coachId: Number(coachId),
+      ketersediaan: Boolean(ketersediaan),
+    }),
+  });
+}
+
+export async function createBimbinganSesi(payload) {
+  return apiRequest("/api/bimbingan/sesi", {
+    method: "POST",
+    body: JSON.stringify({
+      memberId: Number(payload.memberId),
+      coachId: Number(payload.coachId),
+      tanggalSesi: payload.tanggalSesi || null,
+      catatanAwal: payload.catatanAwal ?? payload.catatan ?? "",
+    }),
+  });
+}
+
+export async function saveSessionProgress(payload) {
+  const idSesi = payload?.idSesi ?? payload?.sesiId ?? null;
+  const catatan = payload?.catatan ?? payload?.catatanBimbingan ?? "";
+
+  if (idSesi) {
+    return apiRequest("/api/bimbingan/sesi", {
+      method: "PATCH",
+      body: JSON.stringify({
+        idSesi: Number(idSesi),
+        catatanBimbingan: catatan,
+      }),
+    });
+  }
+
+  return createBimbinganSesi({
+    memberId: payload?.memberId,
+    coachId: payload?.coachId,
+    tanggalSesi: payload?.tanggalSesi,
+    catatanAwal: catatan,
+  });
+}
+
+export async function fetchMemberRiwayat(memberId, coachId) {
+  if (!memberId) throw new Error("memberId tidak valid.");
+  const coachQuery =
+    coachId != null && coachId !== ""
+      ? `&coachId=${encodeURIComponent(coachId)}`
+      : "";
+  const res = await apiRequest(
+    `/api/bimbingan/riwayat?memberId=${encodeURIComponent(memberId)}${coachQuery}`,
+    { method: "GET" }
+  );
+  return extractArray(res);
+}
+
+export async function fetchMemberCoach(memberId) {
+  if (!memberId) throw new Error("memberId tidak valid.");
+  return apiRequest(
+    `/api/member/coach?memberId=${encodeURIComponent(memberId)}`,
+    { method: "GET" }
+  );
+}
+
+export async function updateBimbinganSesi(payload) {
+  if (!payload?.idSesi) throw new Error("idSesi wajib diisi.");
+  const body = { idSesi: Number(payload.idSesi) };
+  if (payload.statusSesi != null) body.statusSesi = payload.statusSesi;
+  if (payload.catatanBimbingan != null) body.catatanBimbingan = payload.catatanBimbingan;
+  if (payload.memberId != null) body.memberId = Number(payload.memberId);
+
+  return apiRequest("/api/bimbingan/sesi", {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
 }

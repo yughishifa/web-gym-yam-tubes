@@ -2,5 +2,5 @@
 package com.gymyam.enums;
 
 public enum StatusLangganan {
-  PENDING, ACTIVE, EXPIRED
+  PENDING, ACTIVE, EXPIRED, CANCELLED
 }

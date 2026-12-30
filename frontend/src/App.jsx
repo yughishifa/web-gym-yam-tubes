@@ -8,12 +8,22 @@ import RoleGuard from './components/RoleGuard'
 
 // Services
 import {
+  createAdminCoach,
+  createAdminPackage,
+  deleteAdminCoach,
+  deleteAdminPackage,
+  createAdminMember,
+  updateAdminMember,
+  deleteAdminMember,
   fetchAdminCoaches,
+  fetchAdminCoachesList,
+  fetchAdminMembers,
   fetchAdminPackages,
+  fetchAdminPackagesList,
+  fetchAdminPayments,
   getLocalAdminCoaches,
   getLocalAdminMembers,
   getLocalAdminPackages,
-  getLocalAdminPayments,
   MOCK_ADMIN_COACHES,
   MOCK_ADMIN_MEMBERS,
   MOCK_ADMIN_PACKAGES,
@@ -22,15 +32,19 @@ import {
   saveLocalAdminMembers,
   saveLocalAdminPackages,
   saveLocalAdminPayments,
+  updateAdminCoach,
+  updateAdminPackage,
 } from './services/adminApi'
 import { getErrorMessage } from './services/apiClient'
 import {
+  fetchCoachMembers,
+  fetchCoachProfile,
   fetchCoaches,
+  fetchMemberRiwayat,
   getLocalCoachProfile,
   getLocalCoachSessions,
   MOCK_COACH_PROFILE,
   MOCK_COACH_SESSIONS,
-  MOCK_COACHED_MEMBERS,
   saveLocalCoachProfile,
   saveLocalCoachSessions,
 } from './services/coachApi'
@@ -51,6 +65,7 @@ import GuestBmiPage from './pages/GuestBmiPage'
 import LoginPage from './pages/LoginPage'
 import LogoutPage from './pages/LogoutPage'
 import MemberDashboardPage from './pages/MemberDashboardPage'
+import MemberSchedulePage from './pages/MemberSchedulePage'
 import PackagesPage from './pages/PackagesPage'
 import PaymentPage from './pages/PaymentPage'
 import RegisterPage from './pages/RegisterPage'
@@ -90,7 +105,7 @@ const ADMIN_TITLES = {
   pembayaran: 'Verifikasi Pembayaran',
   members: 'Kelola Member',
   coaches: 'Kelola Coach',
-  paket: 'Kelola Paket Membership',
+  paket: 'Kelola Paket',
 }
 
 const GUEST_ROUTE_MAP = {
@@ -113,6 +128,20 @@ function nextId(list, key) {
   return max + 1
 }
 
+function keepLatestSessionPerMember(sessions) {
+  const byMemberLatest = new Map()
+  for (const item of sessions) {
+    const key = Number(item.idMember)
+    const existing = byMemberLatest.get(key)
+    if (!existing || Number(item.idSesi) > Number(existing.idSesi)) {
+      byMemberLatest.set(key, item)
+    }
+  }
+  return Array.from(byMemberLatest.values()).sort(
+    (a, b) => Number(b.idSesi || 0) - Number(a.idSesi || 0)
+  )
+}
+
 export default function App() {
   // Auth & Navigation State
   const [user, setUser] = useState(() => getCurrentUser())
@@ -122,23 +151,37 @@ export default function App() {
   const [coachPage, setCoachPage] = useState('dashboard')
   const [adminPage, setAdminPage] = useState('dashboard')
   const [selectedPackageId, setSelectedPackageId] = useState(null)
-  const [selectedCoachId, setSelectedCoachId] = useState(null)
-  const [selectedSessionId, setSelectedSessionId] = useState(42)
+  const [prefillCoachId, setPrefillCoachId] = useState(null)
+  const [selectedSessionId, setSelectedSessionId] = useState(null)
+  const [selectedMemberId, setSelectedMemberId] = useState(null)
+  const [bmiRefreshKey, setBmiRefreshKey] = useState(0)
   const [useMock, setUseMock] = useState(false)
 
   // Coach State
   const [coachProfile, setCoachProfile] = useState(MOCK_COACH_PROFILE)
-  const [coachSessions, setCoachSessions] = useState(MOCK_COACH_SESSIONS)
+  const [coachSessions, setCoachSessions] = useState([])
+  const [coachMembers, setCoachMembers] = useState([])
+  const [loadingMembers, setLoadingMembers] = useState(false)
+  const [membersError, setMembersError] = useState('')
   const [coachLoading, setCoachLoading] = useState(false)
   const [coachError, setCoachError] = useState('')
 
-  // Admin State
-  const [adminMembers, setAdminMembers] = useState(() => getLocalAdminMembers() || MOCK_ADMIN_MEMBERS)
-  const [adminCoaches, setAdminCoaches] = useState(() => getLocalAdminCoaches() || MOCK_ADMIN_COACHES)
-  const [adminPayments, setAdminPayments] = useState(() => getLocalAdminPayments() || MOCK_ADMIN_PAYMENTS)
-  const [adminPackages, setAdminPackages] = useState(() => getLocalAdminPackages() || MOCK_ADMIN_PACKAGES)
+  // Admin State (dibaca dari DB di mode non-mock, localStorage/MOCK hanya di mode mock)
+  const [adminMembers, setAdminMembers] = useState(() =>
+    useMock ? getLocalAdminMembers() || MOCK_ADMIN_MEMBERS : []
+  )
+  const [adminCoaches, setAdminCoaches] = useState(() =>
+    useMock ? getLocalAdminCoaches() || MOCK_ADMIN_COACHES : []
+  )
+  const [adminPackages, setAdminPackages] = useState(() =>
+    useMock ? getLocalAdminPackages() || MOCK_ADMIN_PACKAGES : []
+  )
+  const [adminPayments, setAdminPayments] = useState(() => (useMock ? MOCK_ADMIN_PAYMENTS : []))
+  const [adminMembersError, setAdminMembersError] = useState('')
+  const [adminCoachesError, setAdminCoachesError] = useState('')
+  const [adminPackagesError, setAdminPackagesError] = useState('')
+  const [adminPaymentsError, setAdminPaymentsError] = useState('')
   const [adminLoading, setAdminLoading] = useState(false)
-  const [adminError, setAdminError] = useState('')
 
   const role = String(user?.role || '').toUpperCase()
   const memberId = getMemberProfileId(user)
@@ -154,9 +197,14 @@ export default function App() {
 
     const localProfile = getLocalCoachProfile(coachId)
     const localSessions = getLocalCoachSessions(coachId)
-    setCoachSessions(Array.isArray(localSessions) ? localSessions : MOCK_COACH_SESSIONS)
 
     if (useMock) {
+      const mockList =
+        Array.isArray(localSessions) && localSessions.length > 0
+          ? keepLatestSessionPerMember(localSessions)
+          : MOCK_COACH_SESSIONS
+      setCoachSessions(mockList)
+      setSelectedSessionId((prev) => prev ?? mockList[0]?.idSesi ?? null)
       setCoachProfile({
         ...MOCK_COACH_PROFILE,
         nama: user?.nama || MOCK_COACH_PROFILE.nama,
@@ -167,20 +215,29 @@ export default function App() {
     }
 
     try {
-      const list = await fetchCoaches()
+      const [list, backendProfile] = await Promise.all([
+        fetchCoaches(),
+        coachId ? fetchCoachProfile(coachId).catch(() => null) : Promise.resolve(null),
+      ])
       const matched = Array.isArray(list)
         ? list.find((item) => Number(item.idCoach) === Number(coachId))
         : null
+      const serverCoach = backendProfile || matched
 
-      setCoachProfile({
+      const mergedProfile = {
         ...MOCK_COACH_PROFILE,
-        ...(matched || {}),
+        ...(serverCoach || {}),
         nama: user?.nama || MOCK_COACH_PROFILE.nama,
         spesialisasi:
-          localProfile?.spesialisasi ?? matched?.spesialisasi ?? MOCK_COACH_PROFILE.spesialisasi,
-        bio: localProfile?.bio ?? matched?.bio ?? '',
-        ketersediaan: matched?.ketersediaan ?? localProfile?.ketersediaan ?? true,
-      })
+          serverCoach?.spesialisasi ?? localProfile?.spesialisasi ?? MOCK_COACH_PROFILE.spesialisasi,
+        bio: serverCoach?.bio ?? localProfile?.bio ?? '',
+        ketersediaan: serverCoach?.ketersediaan ?? localProfile?.ketersediaan ?? true,
+      }
+
+      setCoachProfile(mergedProfile)
+      if (coachId && serverCoach) {
+        saveLocalCoachProfile(coachId, mergedProfile)
+      }
     } catch (err) {
       setCoachError(getErrorMessage(err))
     } finally {
@@ -188,58 +245,179 @@ export default function App() {
     }
   }, [coachId, role, useMock, user?.nama])
 
+  const loadCoachMembers = useCallback(async () => {
+    if (role !== 'COACH') return
+
+    if (!coachId) {
+      setCoachMembers([])
+      setCoachSessions([])
+      setMembersError('ID profil coach belum ditemukan di session login.')
+      return
+    }
+
+    if (useMock) {
+      setCoachMembers([])
+      setCoachSessions(MOCK_COACH_SESSIONS)
+      setMembersError('')
+      return
+    }
+
+    setLoadingMembers(true)
+    setMembersError('')
+    try {
+      const rows = await fetchCoachMembers(coachId)
+      const memberList = Array.isArray(rows) ? rows : []
+      setCoachMembers(memberList)
+
+      if (memberList.length === 0) {
+        setCoachSessions([])
+        setSelectedSessionId(null)
+        return
+      }
+
+      const historyGroups = await Promise.all(
+        memberList.map(async (member) => {
+          try {
+            const sesiRows = await fetchMemberRiwayat(member.idMember)
+            return (Array.isArray(sesiRows) ? sesiRows : [])
+              .filter((s) => Number(s.idCoach) === Number(coachId))
+              .map((s) => ({
+                idSesi: s.idSesi,
+                idMember: s.idMember,
+                idCoach: s.idCoach,
+                namaMember: member.nama,
+                tanggalSesi: s.tanggalSesi,
+                statusSesi: s.statusSesi || 'SCHEDULED',
+                riwayatCatatan: s.catatanBimbingan
+                  ? [
+                    {
+                      id: `db-${s.idSesi}`,
+                      tanggal: s.tanggalSesi || new Date().toISOString(),
+                      teks: s.catatanBimbingan,
+                    },
+                  ]
+                  : [],
+              }))
+          } catch {
+            return []
+          }
+        })
+      )
+
+      const uniqueSessions = keepLatestSessionPerMember(historyGroups.flat())
+      setCoachSessions(uniqueSessions)
+      saveLocalCoachSessions(coachId, uniqueSessions)
+      setSelectedSessionId((prev) => {
+        if (prev && uniqueSessions.some((s) => Number(s.idSesi) === Number(prev))) {
+          return prev
+        }
+        return uniqueSessions[0]?.idSesi ?? null
+      })
+    } catch (err) {
+      setMembersError(getErrorMessage(err))
+      setCoachMembers([])
+      setCoachSessions([])
+    } finally {
+      setLoadingMembers(false)
+    }
+  }, [coachId, role, useMock])
+
+  const refreshAdminPayments = useCallback(async () => {
+    if (useMock) {
+      setAdminPayments(MOCK_ADMIN_PAYMENTS)
+      setAdminPaymentsError('')
+      return
+    }
+    const list = await fetchAdminPayments()
+    setAdminPayments(Array.isArray(list) ? list : [])
+    setAdminPaymentsError('')
+  }, [useMock])
+
   const loadAdminData = useCallback(async () => {
     if (role !== 'ADMIN') return
 
-    setAdminLoading(true)
-    setAdminError('')
-
-    const localMembers = getLocalAdminMembers()
-    const localCoaches = getLocalAdminCoaches()
-    const localPayments = getLocalAdminPayments()
-    const localPackages = getLocalAdminPackages()
-
-    setAdminMembers(Array.isArray(localMembers) ? localMembers : MOCK_ADMIN_MEMBERS)
-    setAdminPayments(Array.isArray(localPayments) ? localPayments : MOCK_ADMIN_PAYMENTS)
-
     if (useMock) {
-      setAdminCoaches(Array.isArray(localCoaches) ? localCoaches : MOCK_ADMIN_COACHES)
-      setAdminPackages(Array.isArray(localPackages) ? localPackages : MOCK_ADMIN_PACKAGES)
+      setAdminMembers(getLocalAdminMembers() || MOCK_ADMIN_MEMBERS)
+      setAdminCoaches(getLocalAdminCoaches() || MOCK_ADMIN_COACHES)
+      setAdminPackages(getLocalAdminPackages() || MOCK_ADMIN_PACKAGES)
+      setAdminPayments(MOCK_ADMIN_PAYMENTS)
+      setAdminMembersError('')
+      setAdminCoachesError('')
+      setAdminPackagesError('')
+      setAdminPaymentsError('')
       setAdminLoading(false)
       return
     }
 
+    setAdminLoading(true)
+    setAdminMembersError('')
+    setAdminCoachesError('')
+    setAdminPackagesError('')
+    setAdminPaymentsError('')
+
     try {
-      const [pkgList, coachList] = await Promise.all([
-        fetchAdminPackages(),
-        fetchAdminCoaches(),
+      const fetchMembersFn = typeof fetchAdminMembers === 'function' ? fetchAdminMembers : null
+      const fetchCoachesFn =
+        typeof fetchAdminCoachesList === 'function' ? fetchAdminCoachesList : fetchAdminCoaches
+      const fetchPackagesFn =
+        typeof fetchAdminPackagesList === 'function' ? fetchAdminPackagesList : fetchAdminPackages
+
+      const [membersRes, coachesRes, packagesRes, paymentsRes] = await Promise.allSettled([
+        fetchMembersFn ? fetchMembersFn(adminId) : Promise.resolve(MOCK_ADMIN_MEMBERS),
+        fetchCoachesFn(adminId),
+        fetchPackagesFn(adminId),
+        fetchAdminPayments(),
       ])
 
-      const baseCoaches = Array.isArray(localCoaches) ? localCoaches : MOCK_ADMIN_COACHES
-      const mergedCoaches = Array.isArray(coachList)
-        ? coachList.map((row) => {
-          const meta = baseCoaches.find((item) => Number(item.idCoach) === Number(row.idCoach))
-          return {
-            ...row,
-            nama: meta?.nama || `Coach #${row.idCoach}`,
-            email: meta?.email || '',
-            noHp: meta?.noHp || '',
-          }
-        })
-        : baseCoaches
+      if (membersRes.status === 'fulfilled') {
+        setAdminMembers(Array.isArray(membersRes.value) ? membersRes.value : [])
+      } else {
+        setAdminMembersError(getErrorMessage(membersRes.reason))
+        setAdminMembers([])
+      }
 
-      setAdminPackages(Array.isArray(pkgList) ? pkgList : MOCK_ADMIN_PACKAGES)
-      setAdminCoaches(mergedCoaches)
-    } catch (err) {
-      setAdminError(getErrorMessage(err))
+      if (coachesRes.status === 'fulfilled') {
+        setAdminCoaches(Array.isArray(coachesRes.value) ? coachesRes.value : [])
+      } else {
+        setAdminCoachesError(getErrorMessage(coachesRes.reason))
+        setAdminCoaches(MOCK_ADMIN_COACHES)
+      }
+
+      if (packagesRes.status === 'fulfilled') {
+        setAdminPackages(Array.isArray(packagesRes.value) ? packagesRes.value : [])
+      } else {
+        setAdminPackagesError(getErrorMessage(packagesRes.reason))
+        setAdminPackages(MOCK_ADMIN_PACKAGES)
+      }
+
+      if (paymentsRes.status === 'fulfilled') {
+        setAdminPayments(Array.isArray(paymentsRes.value) ? paymentsRes.value : [])
+      } else {
+        setAdminPaymentsError(getErrorMessage(paymentsRes.reason))
+        setAdminPayments(MOCK_ADMIN_PAYMENTS)
+      }
+    } catch (e) {
+      const msg = getErrorMessage(e)
+      setAdminMembersError(msg)
+      setAdminCoachesError(msg)
+      setAdminPackagesError(msg)
+      setAdminPaymentsError(msg)
+      setAdminMembers([])
+      setAdminCoaches(MOCK_ADMIN_COACHES)
+      setAdminPackages(MOCK_ADMIN_PACKAGES)
+      setAdminPayments(MOCK_ADMIN_PAYMENTS)
     } finally {
       setAdminLoading(false)
     }
-  }, [role, useMock])
+  }, [adminId, role, useMock])
 
   useEffect(() => {
     loadCoachData()
   }, [loadCoachData])
+
+  useEffect(() => {
+    loadCoachMembers()
+  }, [loadCoachMembers])
 
   useEffect(() => {
     loadAdminData()
@@ -255,7 +433,12 @@ export default function App() {
   }
 
   function handleSelectPackage(paket) {
-    setSelectedPackageId(paket.idPaket)
+    const id = paket?.idPaket ?? paket?.id ?? null
+    setSelectedPackageId(id)
+  }
+
+  function handlePaymentSubmitted() {
+    setSelectedPackageId(null)
   }
 
   function handleLogin(nextUser) {
@@ -274,8 +457,16 @@ export default function App() {
     setUser(null)
     setUseMock(false)
     setSelectedPackageId(null)
+    setPrefillCoachId(null)
+    setSelectedMemberId(null)
+    setSelectedSessionId(null)
     setShowLogoutPage(true)
     setAuthPage('login')
+  }
+
+  function handleStartScheduleWithCoach(coachIdTarget) {
+    setPrefillCoachId(Number(coachIdTarget))
+    setMemberPage('jadwal')
   }
 
   // --- Coach Handlers ---
@@ -292,19 +483,24 @@ export default function App() {
     saveLocalCoachProfile(coachId, updatedProfile)
   }
 
-  function handleNoteSaved(sesiId, teks) {
-    const today = new Date().toISOString().slice(0, 10)
+  function handleNoteSaved(sesiId, teks, nextStatus) {
     setCoachSessions((prev) => {
       const updated = prev.map((item) => {
-        if (item.idSesi !== sesiId) return item
-        const newNote = { id: `note-${Date.now()}`, tanggal: today, teks }
-        return {
+        if (Number(item.idSesi) !== Number(sesiId)) return item
+        const updatedItem = {
           ...item,
-          statusSesi: 'COMPLETED',
-          riwayatCatatan: [newNote, ...(item.riwayatCatatan || [])],
+          statusSesi: nextStatus || item.statusSesi,
         }
+        if (useMock && teks) {
+          const today = new Date().toISOString().slice(0, 10)
+          updatedItem.riwayatCatatan = [
+            { id: `note-${Date.now()}`, tanggal: today, teks },
+            ...(item.riwayatCatatan || []),
+          ]
+        }
+        return updatedItem
       })
-      saveLocalCoachSessions(coachId, updated)
+      if (useMock) saveLocalCoachSessions(coachId, updated)
       return updated
     })
   }
@@ -314,30 +510,57 @@ export default function App() {
     setCoachPage('jadwal')
   }
 
-  // --- Admin Handlers ---
-  function handleSaveAdminMember(payload, editingId) {
-    setAdminMembers((prev) => {
-      const updated = editingId
-        ? prev.map((item) => (item.idMember === editingId ? { ...item, ...payload } : item))
-        : [
-          ...prev,
-          {
-            idMember: nextId(prev, 'idMember'),
-            idPengguna: Date.now(),
-            ...payload,
-          },
-        ]
-      saveLocalAdminMembers(updated)
-      return updated
-    })
+  function handleSelectMemberProgress(memberIdTarget) {
+    setSelectedMemberId(memberIdTarget)
+    const matchingSession = coachSessions.find(
+      (item) => Number(item.idMember) === Number(memberIdTarget)
+    )
+    if (matchingSession) {
+      setSelectedSessionId(matchingSession.idSesi)
+    }
+    setCoachPage('jadwal')
   }
 
-  function handleDeleteAdminMember(idMember) {
-    setAdminMembers((prev) => {
-      const updated = prev.filter((item) => item.idMember !== idMember)
-      saveLocalAdminMembers(updated)
-      return updated
-    })
+  // --- Admin Handlers ---
+  async function handleSaveAdminMember(payload, editingId) {
+    if (useMock) {
+      setAdminMembers((prev) => {
+        const updated = editingId
+          ? prev.map((item) => (item.idMember === editingId ? { ...item, ...payload } : item))
+          : [
+            ...prev,
+            {
+              idMember: nextId(prev, 'idMember'),
+              idPengguna: Date.now(),
+              ...payload,
+            },
+          ]
+        saveLocalAdminMembers(updated)
+        return updated
+      })
+      return
+    }
+    if (!adminId) throw new Error('ID profil admin belum ditemukan di session login.')
+    if (editingId) {
+      await updateAdminMember(editingId, payload, adminId)
+    } else {
+      await createAdminMember(payload, adminId)
+    }
+    await loadAdminData()
+  }
+
+  async function handleDeleteAdminMember(idMember) {
+    if (useMock) {
+      setAdminMembers((prev) => {
+        const updated = prev.filter((item) => item.idMember !== idMember)
+        saveLocalAdminMembers(updated)
+        return updated
+      })
+      return
+    }
+    if (!adminId) throw new Error('ID profil admin belum ditemukan di session login.')
+    await deleteAdminMember(idMember, adminId)
+    await loadAdminData()
   }
 
   function handleToggleAdminCoachAvailability(targetCoachId, nextAvailable) {
@@ -350,32 +573,46 @@ export default function App() {
     })
   }
 
-  function handleSaveAdminCoach(payload, editingId) {
-    setAdminCoaches((prev) => {
-      const updated = editingId
-        ? prev.map((item) => (item.idCoach === editingId ? { ...item, ...payload } : item))
-        : [
-          ...prev,
-          {
-            idCoach: nextId(prev, 'idCoach'),
-            idPengguna: Date.now(),
-            ...payload,
-          },
-        ]
-      saveLocalAdminCoaches(updated)
-      return updated
-    })
+  async function handleSaveAdminCoach(payload, editingId) {
+    if (useMock) {
+      setAdminCoaches((prev) => {
+        const updated = editingId
+          ? prev.map((item) => (item.idCoach === editingId ? { ...item, ...payload } : item))
+          : [...prev, { idCoach: nextId(prev, 'idCoach'), idPengguna: Date.now(), ...payload }]
+        saveLocalAdminCoaches(updated)
+        return updated
+      })
+      return
+    }
+    if (!adminId) throw new Error('ID profil admin belum ditemukan di session login.')
+    if (editingId) {
+      await updateAdminCoach(editingId, payload, adminId)
+    } else {
+      await createAdminCoach(payload, adminId)
+    }
+    await loadAdminData()
   }
 
-  function handleDeleteAdminCoach(targetCoachId) {
-    setAdminCoaches((prev) => {
-      const updated = prev.filter((item) => item.idCoach !== targetCoachId)
-      saveLocalAdminCoaches(updated)
-      return updated
-    })
+  async function handleDeleteAdminCoach(targetCoachId) {
+    if (useMock) {
+      setAdminCoaches((prev) => {
+        const updated = prev.filter((item) => item.idCoach !== targetCoachId)
+        saveLocalAdminCoaches(updated)
+        return updated
+      })
+      return
+    }
+    if (!adminId) throw new Error('ID profil admin belum ditemukan di session login.')
+    await deleteAdminCoach(targetCoachId, adminId)
+    await loadAdminData()
   }
 
-  function handlePaymentVerified(pembayaranId, approved, verifierAdminId) {
+  async function handlePaymentVerified(pembayaranId, approved, verifierAdminId) {
+    if (!useMock) {
+      await refreshAdminPayments()
+      return
+    }
+
     const targetMemberId =
       adminPayments.find((item) => item.idPembayaran === pembayaranId)?.idMember ?? null
 
@@ -383,10 +620,10 @@ export default function App() {
       const updated = prev.map((item) =>
         item.idPembayaran === pembayaranId
           ? {
-              ...item,
-              idAdmin: verifierAdminId ?? item.idAdmin ?? null,
-              statusBayar: approved ? 'VERIFIED' : 'REJECTED',
-            }
+            ...item,
+            idAdmin: verifierAdminId ?? item.idAdmin ?? null,
+            statusBayar: approved ? 'VERIFIED' : 'REJECTED',
+          }
           : item
       )
       saveLocalAdminPayments(updated)
@@ -406,32 +643,51 @@ export default function App() {
     }
   }
 
-  function handleSaveAdminPackage(payload, editingId) {
-    setAdminPackages((prev) => {
-      const updated = editingId
-        ? prev.map((item) => (item.idPaket === editingId ? { ...item, ...payload } : item))
-        : [
-          ...prev,
-          {
-            idPaket: nextId(prev, 'idPaket'),
-            ...payload,
-          },
-        ]
-      saveLocalAdminPackages(updated)
-      return updated
-    })
+  async function handleSaveAdminPackage(payload, editingId) {
+    if (useMock) {
+      setAdminPackages((prev) => {
+        const updated = editingId
+          ? prev.map((item) => (item.idPaket === editingId ? { ...item, ...payload } : item))
+          : [
+            ...prev,
+            {
+              idPaket: nextId(prev, 'idPaket'),
+              ...payload,
+            },
+          ]
+        saveLocalAdminPackages(updated)
+        return updated
+      })
+      return
+    }
+    if (!adminId) throw new Error('ID profil admin belum ditemukan di session login.')
+    if (editingId) {
+      await updateAdminPackage(editingId, payload, adminId)
+    } else {
+      await createAdminPackage(payload, adminId)
+    }
+    await loadAdminData()
   }
 
-  function handleDeleteAdminPackage(idPaket) {
-    setAdminPackages((prev) => {
-      const updated = prev.filter((item) => item.idPaket !== idPaket)
-      saveLocalAdminPackages(updated)
-      return updated
-    })
+  async function handleDeleteAdminPackage(idPaket) {
+    if (useMock) {
+      setAdminPackages((prev) => {
+        const updated = prev.filter((item) => item.idPaket !== idPaket)
+        saveLocalAdminPackages(updated)
+        return updated
+      })
+      return
+    }
+    if (!adminId) throw new Error('ID profil admin belum ditemukan di session login.')
+    await deleteAdminPackage(idPaket, adminId)
+    await loadAdminData()
   }
 
   // --- Role Content Renderers ---
   function renderAdminContent() {
+    const adminError =
+      adminMembersError || adminCoachesError || adminPackagesError || adminPaymentsError
+
     switch (adminPage) {
       case 'dashboard':
         return (
@@ -444,6 +700,7 @@ export default function App() {
             error={adminError}
             useMock={useMock}
             onEnableMock={() => setUseMock(true)}
+            onDisableMock={() => setUseMock(false)}
             onRetry={loadAdminData}
             onNavigate={setAdminPage}
           />
@@ -454,7 +711,9 @@ export default function App() {
             adminId={adminId}
             payments={adminPayments}
             useMock={useMock}
+            error={adminPaymentsError}
             onPaymentVerified={handlePaymentVerified}
+            onRefresh={refreshAdminPayments}
           />
         )
       case 'members':
@@ -463,8 +722,11 @@ export default function App() {
             members={adminMembers}
             packages={adminPackages}
             useMock={useMock}
-            onSaveMember={handleSaveAdminMember}
+            error={adminMembersError}
+            onCreateMember={(payload) => handleSaveAdminMember(payload, null)}
+            onUpdateMember={(idMember, payload) => handleSaveAdminMember(payload, idMember)}
             onDeleteMember={handleDeleteAdminMember}
+            onRefresh={loadAdminData}
           />
         )
       case 'coaches':
@@ -472,7 +734,7 @@ export default function App() {
           <AdminCoachesPage
             coaches={adminCoaches}
             loading={adminLoading}
-            error={adminError}
+            error={adminCoachesError}
             useMock={useMock}
             onEnableMock={() => setUseMock(true)}
             onRetry={loadAdminData}
@@ -486,7 +748,7 @@ export default function App() {
           <AdminPackagesPage
             packages={adminPackages}
             loading={adminLoading}
-            error={adminError}
+            error={adminPackagesError}
             useMock={useMock}
             onEnableMock={() => setUseMock(true)}
             onRetry={loadAdminData}
@@ -508,13 +770,16 @@ export default function App() {
             coachId={coachId}
             available={Boolean(coachProfile?.ketersediaan)}
             sessions={coachSessions}
-            members={MOCK_COACHED_MEMBERS}
+            members={coachMembers}
             loading={coachLoading}
             error={coachError}
             useMock={useMock}
             availabilityOnly={coachPage === 'ketersediaan'}
             onEnableMock={() => setUseMock(true)}
-            onRetry={loadCoachData}
+            onRetry={() => {
+              loadCoachData()
+              loadCoachMembers()
+            }}
             onAvailabilityChange={handleCoachAvailabilityChange}
             onOpenSession={handleOpenSession}
             onGoToMembers={() => setCoachPage('members')}
@@ -523,8 +788,10 @@ export default function App() {
       case 'jadwal':
         return (
           <CoachSessionDetailPage
+            coachId={coachId}
             sessions={coachSessions}
             selectedSessionId={selectedSessionId}
+            selectedMemberId={selectedMemberId}
             useMock={useMock}
             onSelectSession={setSelectedSessionId}
             onNoteSaved={handleNoteSaved}
@@ -546,9 +813,11 @@ export default function App() {
       case 'members':
         return (
           <CoachMembersPage
-            members={MOCK_COACHED_MEMBERS}
-            useMock={useMock}
-            onViewProgress={handleOpenSession}
+            members={coachMembers}
+            loading={loadingMembers}
+            error={membersError}
+            onRetry={loadCoachMembers}
+            onViewProgress={handleSelectMemberProgress}
           />
         )
       default:
@@ -562,21 +831,41 @@ export default function App() {
         return (
           <MemberDashboardPage
             user={user}
+            memberId={memberId}
+            selectedPackageId={selectedPackageId}
+            useMock={useMock}
+            bmiRefreshKey={bmiRefreshKey}
             onNavigate={handleMemberDashboardNavigate}
           />
         )
       case 'bmi':
-        return <BmiPage />
+        return (
+          <BmiPage
+            memberId={memberId}
+            useMock={useMock}
+            onActiveBmiUpdated={() => setBmiRefreshKey((prev) => prev + 1)}
+          />
+        )
       case 'coach':
         return (
           <CoachSelectionPage
-            coaches={MOCK_ADMIN_COACHES}
-            selectedCoachId={selectedCoachId}
-            onSelectCoach={setSelectedCoachId}
+            memberId={memberId}
+            coaches={useMock ? adminCoaches : undefined}
+            onSelectCoach={handleStartScheduleWithCoach}
+            useMock={useMock}
           />
         )
       case 'paket':
-        return <PackagesPage onSelectPackage={handleSelectPackage} />
+        return (
+          <PackagesPage
+            memberId={memberId}
+            packages={adminPackages}
+            selectedPackageId={selectedPackageId}
+            useMock={useMock}
+            onSelectPackage={handleSelectPackage}
+            onNavigate={setMemberPage}
+          />
+        )
       case 'langganan':
         return (
           <RoleGuard user={user} allowedRoles={['MEMBER']}>
@@ -596,6 +885,18 @@ export default function App() {
               initialPackageId={selectedPackageId}
               useMock={useMock}
               onEnableMock={() => setUseMock(true)}
+              onPaymentSubmitted={handlePaymentSubmitted}
+            />
+          </RoleGuard>
+        )
+      case 'jadwal':
+        return (
+          <RoleGuard user={user} allowedRoles={['MEMBER']}>
+            <MemberSchedulePage
+              memberId={memberId}
+              prefillCoachId={prefillCoachId}
+              useMock={useMock}
+              onGoToCoach={() => setMemberPage('coach')}
             />
           </RoleGuard>
         )
@@ -603,7 +904,7 @@ export default function App() {
         return (
           <div className="gy-state-box">
             <p className="gy-state-title">{MEMBER_TITLES[memberPage] || 'Halaman'}</p>
-            <p>Halaman ini berada di area tugas Anggota 1 dan akan dihubungkan saat integrasi.</p>
+            <p>Halaman ini belum dihubungkan.</p>
           </div>
         )
     }

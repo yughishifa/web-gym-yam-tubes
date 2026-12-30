@@ -1,5 +1,10 @@
 import { apiRequest } from './apiClient'
-import { readLocalObject, writeLocalObject } from '../utils/session'
+import {
+  getAdminProfileId,
+  getCurrentUser,
+  readLocalObject,
+  writeLocalObject,
+} from '../utils/session'
 
 const KEYS = {
   members: 'gym_yam_admin_members',
@@ -19,16 +24,16 @@ export const MOCK_ADMIN_PACKAGES = [
   {
     idPaket: 2,
     namaPaket: 'Silver',
-    harga: 400000,
-    durasiHari: 90,
-    deskripsiLayanan: 'Silver (90 hari)',
+    harga: 275000,
+    durasiHari: 60,
+    deskripsiLayanan: 'Silver (60 hari)',
   },
   {
     idPaket: 3,
     namaPaket: 'Gold',
-    harga: 750000,
-    durasiHari: 180,
-    deskripsiLayanan: 'Gold (180 hari)',
+    harga: 390000,
+    durasiHari: 90,
+    deskripsiLayanan: 'Gold (90 hari)',
   },
 ]
 
@@ -171,13 +176,39 @@ export function formatPaymentCode(id) {
   return id ? `#PAY-${id}` : '-'
 }
 
-// Endpoint live yang sudah tersedia di GymHttpServer.java
+function extractArrayResponse(res) {
+  if (Array.isArray(res)) return res
+  if (Array.isArray(res?.data)) return res.data
+  if (Array.isArray(res?.data?.data)) return res.data.data
+  return []
+}
+
+// --- Endpoint live & kompatibilitas ---
+
+export async function fetchPackages() {
+  const res = await apiRequest('/api/packages', { method: 'GET' })
+  return extractArrayResponse(res)
+}
+
 export async function fetchAdminPackages() {
-  return apiRequest('/api/packages')
+  return fetchPackages()
+}
+
+export async function fetchAdminCoachesList(adminId) {
+  const query = adminId != null ? `?adminId=${encodeURIComponent(adminId)}` : ''
+  const res = await apiRequest(`/api/admin/coaches${query}`, { method: 'GET' })
+  return extractArrayResponse(res)
 }
 
 export async function fetchAdminCoaches() {
-  return apiRequest('/api/coaches')
+  const res = await apiRequest('/api/coaches', { method: 'GET' })
+  return extractArrayResponse(res)
+}
+
+export async function fetchAdminPayments(status) {
+  const query = status ? `?status=${encodeURIComponent(status)}` : ''
+  const res = await apiRequest(`/api/payments${query}`, { method: 'GET' })
+  return extractArrayResponse(res)
 }
 
 export async function verifyPayment(pembayaranId, adminId, disetujui) {
@@ -191,17 +222,173 @@ export async function verifyPayment(pembayaranId, adminId, disetujui) {
   })
 }
 
-export async function toggleCoachAvailabilityAdmin(coachId, tersedia) {
-  return apiRequest('/api/coaches/availability', {
+export async function toggleAdminCoachAvailability(coachId, ketersediaan, adminIdOverride) {
+  if (!coachId) throw new Error('coachId tidak valid.')
+  const resolvedAdminId = adminIdOverride ?? getAdminProfileId(getCurrentUser())
+  return apiRequest(`/api/admin/coaches/${encodeURIComponent(coachId)}/availability`, {
     method: 'PATCH',
     body: JSON.stringify({
-      coachId: Number(coachId),
-      tersedia: Boolean(tersedia),
+      ...(resolvedAdminId != null ? { adminId: Number(resolvedAdminId) } : {}),
+      ketersediaan: Boolean(ketersediaan),
     }),
   })
 }
 
-// TODO: Ganti penyimpanan lokal di bawah ke endpoint CRUD Admin saat tersedia di backend
+export async function toggleCoachAvailabilityAdmin(coachId, ketersediaan) {
+  if (!coachId) throw new Error('coachId tidak valid.')
+  return apiRequest('/api/coach/availability', {
+    method: 'PATCH',
+    body: JSON.stringify({
+      coachId: Number(coachId),
+      ketersediaan: Boolean(ketersediaan),
+    }),
+  })
+}
+
+// --- Admin Members CRUD ---
+
+export async function fetchAdminMembers(adminId) {
+  const query = adminId != null ? `?adminId=${encodeURIComponent(adminId)}` : ''
+  const res = await apiRequest(`/api/admin/members${query}`, { method: 'GET' })
+  return extractArrayResponse(res)
+}
+
+export async function createAdminMember(payload, adminId) {
+  return apiRequest('/api/admin/members', {
+    method: 'POST',
+    body: JSON.stringify({
+      adminId: Number(adminId),
+      nama: payload.nama,
+      email: payload.email,
+      password: payload.password,
+      noHp: payload.noHp,
+      jenisKelamin: payload.jenisKelamin,
+      beratKg: payload.beratKg,
+      tinggiCm: payload.tinggiCm,
+      idPaket: payload.idPaket,
+      namaPaket: payload.namaPaket,
+      statusLangganan: payload.statusLangganan,
+    }),
+  })
+}
+
+export async function updateAdminMember(idMember, payload, adminId) {
+  const resolvedAdminId = adminId ?? getAdminProfileId(getCurrentUser())
+  const body = {
+    ...(resolvedAdminId != null ? { adminId: Number(resolvedAdminId) } : {}),
+    nama: payload.nama,
+    email: payload.email,
+    noHp: payload.noHp,
+    jenisKelamin: payload.jenisKelamin,
+    beratKg: payload.beratKg,
+    tinggiCm: payload.tinggiCm,
+    idPaket: payload.idPaket,
+    namaPaket: payload.namaPaket,
+    statusLangganan: payload.statusLangganan,
+  }
+  if (payload.password && payload.password.trim().length > 0) {
+    body.password = payload.password.trim()
+  }
+  return apiRequest(`/api/admin/members/${encodeURIComponent(idMember)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
+export async function deleteAdminMember(idMember, adminId) {
+  const query = adminId != null ? `?adminId=${encodeURIComponent(adminId)}` : ''
+  return apiRequest(`/api/admin/members/${encodeURIComponent(idMember)}${query}`, {
+    method: 'DELETE',
+  })
+}
+
+// --- Admin Coaches CRUD ---
+
+export async function createAdminCoach(payload, adminId) {
+  return apiRequest('/api/admin/coaches', {
+    method: 'POST',
+    body: JSON.stringify({
+      adminId: Number(adminId),
+      nama: payload.nama,
+      email: payload.email,
+      password: payload.password,
+      noHp: payload.noHp,
+      spesialisasi: payload.spesialisasi,
+      bio: payload.bio,
+      ketersediaan: payload.ketersediaan,
+    }),
+  })
+}
+
+export async function updateAdminCoach(idCoach, payload, adminId) {
+  const body = {
+    adminId: Number(adminId),
+    nama: payload.nama,
+    email: payload.email,
+    noHp: payload.noHp,
+    spesialisasi: payload.spesialisasi,
+    bio: payload.bio,
+  }
+  if (payload.ketersediaan !== undefined) {
+    body.ketersediaan = payload.ketersediaan
+  }
+  if (payload.password && payload.password.trim().length > 0) {
+    body.password = payload.password.trim()
+  }
+  return apiRequest(`/api/admin/coaches/${encodeURIComponent(idCoach)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
+export async function deleteAdminCoach(idCoach, adminId) {
+  const query = adminId != null ? `?adminId=${encodeURIComponent(adminId)}` : ''
+  return apiRequest(`/api/admin/coaches/${encodeURIComponent(idCoach)}${query}`, {
+    method: 'DELETE',
+  })
+}
+
+// --- Admin Packages CRUD ---
+
+export async function fetchAdminPackagesList(adminId) {
+  const query = adminId != null ? `?adminId=${encodeURIComponent(adminId)}` : ''
+  const res = await apiRequest(`/api/admin/packages${query}`, { method: 'GET' })
+  return extractArrayResponse(res)
+}
+
+export async function createAdminPackage(payload, adminId) {
+  return apiRequest('/api/admin/packages', {
+    method: 'POST',
+    body: JSON.stringify({
+      adminId: Number(adminId),
+      namaPaket: payload.namaPaket,
+      harga: Number(payload.harga),
+      durasiHari: Number(payload.durasiHari),
+    }),
+  })
+}
+
+export async function updateAdminPackage(idPaket, payload, adminId) {
+  return apiRequest(`/api/admin/packages/${encodeURIComponent(idPaket)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      adminId: Number(adminId),
+      namaPaket: payload.namaPaket,
+      harga: Number(payload.harga),
+      durasiHari: Number(payload.durasiHari),
+    }),
+  })
+}
+
+export async function deleteAdminPackage(idPaket, adminId) {
+  const query = adminId != null ? `?adminId=${encodeURIComponent(adminId)}` : ''
+  return apiRequest(`/api/admin/packages/${encodeURIComponent(idPaket)}${query}`, {
+    method: 'DELETE',
+  })
+}
+
+// --- Local storage helpers ---
+
 export function getLocalAdminMembers() {
   return readLocalObject(KEYS.members, null)
 }

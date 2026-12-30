@@ -3,6 +3,7 @@ import StatusBadge from '../components/StatusBadge'
 import { getErrorMessage } from '../services/apiClient'
 import {
   fetchActiveSubscription,
+  fetchSubscriptionHistory,
   getLocalSubscriptionHistory,
   MOCK_ACTIVE_SUBSCRIPTION,
   MOCK_SUBSCRIPTION_HISTORY,
@@ -18,15 +19,15 @@ export default function SubscriptionPage({
   const [active, setActive] = useState(null)
   const [history, setHistory] = useState([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
 
   const loadData = useCallback(async () => {
     setLoading(true)
     setError('')
 
-    const localHistory = getLocalSubscriptionHistory(memberId)
-
     if (useMock) {
+      const localHistory = getLocalSubscriptionHistory(memberId)
       setActive(MOCK_ACTIVE_SUBSCRIPTION)
       setHistory([...localHistory, ...MOCK_SUBSCRIPTION_HISTORY])
       setLoading(false)
@@ -35,27 +36,43 @@ export default function SubscriptionPage({
 
     if (!memberId) {
       setActive(null)
-      setHistory(localHistory)
+      setHistory([])
       setError('ID profil member belum ditemukan di session login.')
       setLoading(false)
       return
     }
 
     try {
-      const data = await fetchActiveSubscription(memberId)
-      setActive(data)
-
-      const merged = [...localHistory]
-      if (data && !merged.some((item) => item.idLangganan === data.idLangganan)) {
-        merged.unshift(data)
-      }
-      setHistory(merged)
+      const [activeData, historyData] = await Promise.all([
+        fetchActiveSubscription(memberId),
+        fetchSubscriptionHistory(memberId),
+      ])
+      setActive(activeData)
+      setHistory(Array.isArray(historyData) ? historyData : [])
     } catch (err) {
       setError(getErrorMessage(err))
     } finally {
       setLoading(false)
     }
   }, [memberId, useMock])
+
+  async function handleRefresh() {
+    if (useMock || !memberId || refreshing) return
+    setRefreshing(true)
+    try {
+      const [activeData, historyData] = await Promise.all([
+        fetchActiveSubscription(memberId),
+        fetchSubscriptionHistory(memberId),
+      ])
+      setActive(activeData)
+      setHistory(Array.isArray(historyData) ? historyData : [])
+      setError('')
+    } catch (err) {
+      setError(getErrorMessage(err))
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   useEffect(() => {
     loadData()
@@ -151,7 +168,19 @@ export default function SubscriptionPage({
             </button>
           </div>
 
-          <h3 className="gy-section-heading">Riwayat Langganan</h3>
+          <div className="gy-section-header">
+            <h3 className="gy-section-heading" style={{ margin: 0 }}>Riwayat Langganan</h3>
+            {!useMock && (
+              <button
+                type="button"
+                className="gy-btn gy-btn--secondary gy-btn--small"
+                disabled={refreshing}
+                onClick={handleRefresh}
+              >
+                {refreshing ? 'Memuat...' : 'Muat Ulang'}
+              </button>
+            )}
+          </div>
           <div className="gy-table-wrap">
             <table className="gy-table">
               <thead>
@@ -184,11 +213,6 @@ export default function SubscriptionPage({
               </tbody>
             </table>
           </div>
-          {!useMock && (
-            <p className="gy-helper-text">
-              Catatan: backend saat ini baru menyediakan status langganan aktif; baris lain di tabel berasal dari pengajuan pada perangkat ini.
-            </p>
-          )}
         </>
       )}
     </section>
